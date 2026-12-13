@@ -1074,3 +1074,19 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #quest-title { font-size: calc(12px * var(--ui-scale)); }
 #quest .chest-icon { scale: .85; }
 #quest:not([hidden]) + #event-hud { margin-top: 0; }
+
+/* HP and event gauges: the bar sits inside the frame slot, the frame rim drawn over it */
+.hp {
+  height: calc(28px * var(--ui-scale));
+  padding: calc(28px * var(--ui-scale) * .3) 12.4% calc(28px * var(--ui-scale) * .33) 12%;
+}
+.hp::after, .event-gauge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/ui/hpbar_frame_top.webp") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+#hp-fill { border-radius: 2px; }
+#hp-value, #hp-regen { z-index: 1; }
+.event-gauge { position: relative; padding: calc(24px * var(--ui-scale) * .3) 12.4% calc(24px * var(--ui-scale) * .33) 12%; }
