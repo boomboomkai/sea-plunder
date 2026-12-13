@@ -330,6 +330,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 }
 
 .quest-body { display: grid; gap: 4px; min-width: 0; }
+#quest-chapter, #quest-title, #quest-hint { padding-left: calc(24px * var(--ui-scale)); }
 #quest-chapter, #quest-hint { font-size: calc(11px * var(--ui-scale)); color: #ffe09b; }
 #quest-title { font: 800 calc(13px * var(--ui-scale))/1.25 var(--body); }
 .quest-meter { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: center; font: 400 calc(13px * var(--ui-scale))/1 var(--title); }
@@ -827,9 +828,12 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #quest:not([hidden]) + #event-hud { margin-top: calc(8px * var(--ui-scale)); }
 #event-banner, .event-nameplate {
   background: url("../assets/ui/ribbon_red.webp") center / 100% 100% no-repeat;
-  padding: .45em 2.9em .7em;
-  font: 800 calc(14px * var(--ui-scale))/1.15 var(--body);
+  padding: .5em 3.2em .78em;
+  font: 800 calc(12px * var(--ui-scale))/1.15 var(--body);
   white-space: nowrap;
+  text-align: center;
+  display: grid;
+  place-items: center;
   overflow-wrap: anywhere;
 }
 #event-banner[data-kind=forming] { animation: event-pulse 1.7s ease-in-out infinite; }

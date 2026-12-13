@@ -399,7 +399,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       if(shownHp!==Math.ceil(player.hp)||shownHpMax!==maxHp){
         shownHp=Math.ceil(player.hp);
         shownHpMax=maxHp;
-        hp.textContent=`${shownHp} / ${maxHp}`;
+        hp.textContent=`${money(shownHp)} / ${money(maxHp)}`;
         const fill=get('hp-fill');
         fill.parentElement.setAttribute('aria-valuenow',shownHp);
         fill.parentElement.setAttribute('aria-valuemax',maxHp);
@@ -407,7 +407,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       if(shownCargo!==data.cargo.length||shownCargoMax!==maxCargo){
         shownCargo=data.cargo.length;
         shownCargoMax=maxCargo;
-        cargo.textContent=`${shownCargo}/${maxCargo}`;
+        cargo.textContent=`${money(shownCargo)}/${money(maxCargo)}`;
         get('cargo-fill').style.width=`${shownCargo/maxCargo*100}%`;
         cargo.parentElement.classList.toggle('at-capacity',shownCargo>=maxCargo);
       }
