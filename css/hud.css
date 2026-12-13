@@ -828,7 +828,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #quest:not([hidden]) + #event-hud { margin-top: calc(8px * var(--ui-scale)); }
 #event-banner, .event-nameplate {
   background: url("../assets/ui/ribbon_red.webp") center / 100% 100% no-repeat;
-  padding: .5em 3.2em .78em;
+  padding: .3em 3.2em 1em;
   font: 800 calc(12px * var(--ui-scale))/1.15 var(--body);
   white-space: nowrap;
   text-align: center;
@@ -891,6 +891,10 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   border-image: url("../assets/ui/ribbon_red.webp") 34 96 34 96 fill;
   border-width: 6px 24px;
   max-width: min(95%, 38rem);
+  padding: calc(2px * var(--ui-scale)) calc(30px * var(--ui-scale)) calc(11px * var(--ui-scale));
+  font-size: calc(11.5px * var(--ui-scale));
+  line-height: 1.15;
+  white-space: nowrap;
 }
 #tutorial-hand, #tutorial-pop {
   position: fixed;

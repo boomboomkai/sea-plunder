@@ -23,7 +23,8 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     if(lastPos&&Math.hypot(p.x-lastPos.x,p.z-lastPos.z)<.05&&mode!=='unload'&&mode!=='board') stuck++; else stuck=0;
     lastPos={x:p.x,z:p.z};
     if(stuck>60){note(`STUCK at ${p.x.toFixed(0)},${p.z.toFixed(0)} mode ${mode}`);stuck=0;}
-    if(s.quest.key==='upgrade'&&dist(p,YARD)>PORT.radius-1){
+    const canBuy=p.levels.some((lv,i)=>lv<PLAYER.maxLevel&&s.gold>=upgradeCost(i,lv));
+    if(s.quest.key==='upgrade'&&canBuy&&dist(p,YARD)>PORT.radius-1){
       mode='yard';g.steer(head(p,YARD),Math.min(1,dist(p,YARD)/10));return;
     }
     // buy upgrades: cheapest first, prioritize cannon/hull
