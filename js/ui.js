@@ -1,4 +1,4 @@
-import { ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
+import { CHAPTERS, QUESTS, ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
 import { playerStats, totalLevel, upgradeCost, canAffordUpgrade } from './economy.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
@@ -18,7 +18,7 @@ const money=value=>{
   return `${compact.format(value/scale)}${suffix}`;
 };
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
-const titles={pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
+const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
@@ -51,7 +51,8 @@ function statChips(stats,next,index){
 
 export function createUI(data,player,quests,gates,actions,hadSave) {
   const menu=get('menu'),title=get('title-screen'),hud=get('game-hud'),start=get('start');
-  const content=get('game-content');
+  const content=get('game-content'),chartButton=get('chart-open'),questButton=get('quest-open');
+  const questLog=get('quest-log-content');
   const overlay=get('full-callout'),message=get('message'),hint=get('hint');
   const upgradeButton=get('upgrade-open'),goldWallet=get('gold-wallet');
   const gemWallet=get('gem-wallet');
@@ -64,13 +65,6 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   const sensitivity=get('sensitivity');
   Object.assign(sensitivity,{min:SETTINGS.minSensitivity,max:SETTINGS.maxSensitivity,step:SETTINGS.sensitivityStep});
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  const stick=get('stick'),hub=stick.firstElementChild,wheel=stick.lastElementChild;
-  // Follow the hub displacement written by the input controller.
-  new MutationObserver(()=>{
-    const transform=hub.style.transform;
-    const {m41:x,m42:y}=transform?new DOMMatrixReadOnly(transform):new DOMMatrixReadOnly();
-    wheel.style.rotate=x||y?Math.atan2(y,x)+'rad':'0rad';
-  }).observe(hub,{attributes:true,attributeFilter:['style']});
   let coinBounce,chestBounce;
   const gold=get('gold'),gems=get('gems'),cargo=get('cargo-count'),hp=get('hp-value');
   const gateCard=get('gate-card'),yardCard=get('yard-card'),questBanner=get('quest'),chest=get('quest-chest');
@@ -186,9 +180,47 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get('sfx-volume').value=s.sfx;
     get('music-volume').value=s.music;
   }
+  function refreshQuestLog(){
+    const {index,progress,goal}=quests.snapshot();
+    const summary=document.createElement('strong');
+    summary.textContent=`已完成 ${Math.min(index,QUESTS.length)} / ${QUESTS.length}`;
+    questLog.replaceChildren(summary);
+    let first=0;
+    for(const [end,title] of CHAPTERS){
+      const section=document.createElement('section');
+      const heading=document.createElement('h3');
+      heading.textContent=title;
+      const list=document.createElement('ul');
+      for(let i=first;i<end;i++){
+        const [name,,,goldReward,gemReward]=QUESTS[i];
+        const row=document.createElement('li');
+        if(i>index){
+          row.className='quest-locked';
+          row.textContent='？？？';
+        } else {
+          const completed=i<index;
+          row.className=completed?'quest-complete':'quest-current';
+          if(!completed) row.setAttribute('aria-current','step');
+          const label=document.createElement('strong');
+          label.textContent=completed?`✓ ${name}`:`${name}　${progress}/${goal}`;
+          const reward=document.createElement('small');
+          reward.textContent=`${coins.format(goldReward)} 金幣${gemReward?` ＋ ${coins.format(gemReward)} 寶石`:''}`;
+          row.append(label,reward);
+        }
+        list.append(row);
+      }
+      section.append(heading,list);
+      questLog.append(section);
+      first=end;
+    }
+    questLog.scrollTop=0;
+  }
   function open(next){
     if(!menu.open) focusBefore=document.activeElement;
     mode=next;
+    menu.classList.toggle('chart-panel',next==='chart');
+    chartButton.setAttribute('aria-expanded',String(next==='chart'));
+    questButton.setAttribute('aria-expanded',String(next==='quest-log'));
     get('menu-title').textContent=titles[next];
     for(const key of Object.keys(titles)) get(`${key}-content`).hidden=key!==next;
     get('close-menu').hidden=next==='victory';
@@ -205,20 +237,32 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       settings();
     }
     if(next==='achievements') showcase();
+    if(next==='quest-log') refreshQuestLog();
     if(!menu.open){
       content.inert=true;
       menu.show();
     }
     actions.enabled(false);
+    if(next==='chart'||next==='quest-log') get('close-menu').focus({preventScroll:true});
   }
   function close(){
     if(mode==='title'||mode==='play') return;
+    const chart=mode==='chart',questLogOpen=mode==='quest-log';
     mode='play';
     menu.close();
     content.inert=false;
     focusBefore?.blur();
     document.activeElement?.blur();
     actions.enabled(true);
+    if(chart){
+      menu.classList.remove('chart-panel');
+      chartButton.setAttribute('aria-expanded','false');
+      chartButton.focus({preventScroll:true});
+    }
+    if(questLogOpen){
+      questButton.setAttribute('aria-expanded','false');
+      questButton.focus({preventScroll:true});
+    }
   }
   function back(){
     if(!title.hidden){
@@ -290,6 +334,13 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   start.addEventListener('click',skipTitle);
   newAdventure.addEventListener('click',()=>open('restart'));
+  function toggleChart(){
+    if(mode==='play') open('chart');
+    else if(mode==='chart') close();
+  }
+  chartButton.addEventListener('click',toggleChart);
+  questButton.addEventListener('click',()=>{if(mode==='play') open('quest-log');});
+  get('menu-backdrop').addEventListener('click',()=>{if(mode==='chart'||mode==='quest-log') close();});
   get('pause').addEventListener('click',()=>open('pause'));
   for(const id of ['upgrade-open','yard-upgrade']) get(id).addEventListener('click',()=>{
     yardUntil=0;
@@ -373,7 +424,9 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     else close();
   }
   window.addEventListener('keydown',event=>{
-    if(event.code==='Escape'&&!event.repeat) escape();
+    if(event.repeat) return;
+    if(event.code==='Escape') escape();
+    if(event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
   });
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
 

@@ -2,6 +2,8 @@ import { UI } from './config.js';
 import { toGamePoint } from './viewport.js';
 
 export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
+  const wheel=stick.querySelector('.stick-wheel');
+  const grip=stick.lastElementChild;
   const keys=new Set();
   const input={heading:0,throttle:0};
   const directions={
@@ -29,7 +31,8 @@ export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
     oy=point.y;
     stick.style.left=`${ox}px`;
     stick.style.top=`${oy}px`;
-    stick.firstElementChild.style.transform='';
+    grip.style.transform='';
+    wheel.style.rotate='';
     stick.hidden=false;
   });
   canvas.addEventListener('pointermove',event=>{
@@ -40,7 +43,8 @@ export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
     dx=x/norm;
     dy=y/norm;
     if(Math.hypot(dx,dy)>UI.deadzone) onSail();
-    stick.firstElementChild.style.transform=`translate(${dx*UI.stick}px,${dy*UI.stick}px)`;
+    if(x||y) wheel.style.rotate=`${Math.atan2(y,x)}rad`;
+    grip.style.transform=`translate(${dx*UI.stick}px,${dy*UI.stick}px)`;
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,event=>{
     if(event.pointerId===pointer) clear();

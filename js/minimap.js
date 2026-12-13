@@ -1,6 +1,6 @@
 import { ENDLESS_SEA, ENEMIES, PORT, TAU, WORLD } from './config.js';
 
-export function createMinimap(button,{player,data,ships,monsters,events,endless,gates,economy,navigation}){
+export function createMinimap(button,{player,data,ships,monsters,events,endless,gates,economy,navigation,exploration}){
   const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d');
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let expanded=false,lastDraw=-Infinity;
@@ -96,6 +96,11 @@ export function createMinimap(button,{player,data,ships,monsters,events,endless,
 
       for(const site of economy.chestSites) if(site.group.visible&&t>=site.ready) dot(site.group.position,1.2,'#f6c65c');
       for(const crate of economy.floatingCrates) if(t>=crate.ready&&t<crate.expires) dot(crate,1.2,'#f6c65c');
+      if(!endless.active){
+        ctx.globalAlpha=.44;
+        ctx.drawImage(exploration.fog,x(-WORLD.edge),y(-WORLD.edge),2*WORLD.edge*scale,2*WORLD.edge*scale);
+        ctx.globalAlpha=1;
+      }
       const target=navigation.questTarget;
       if(target&&!endless.active){
         const dx=x(target.x)-half,dy=y(target.z)-half;

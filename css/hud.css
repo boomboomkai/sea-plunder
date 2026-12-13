@@ -174,11 +174,11 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   z-index: 3;
   inset: var(--safe-top) var(--safe-right) auto var(--safe-left);
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  gap: 8px;
+  gap: calc(8px * var(--ui-scale));
 }
-.ship-hud, .wallet { display: flex; align-items: center; gap: calc(8px * var(--ui-scale)); }
+.wallet { display: flex; align-items: center; gap: calc(8px * var(--ui-scale)); }
 .pause, .close-button {
   width: calc(48px * var(--ui-scale));
   height: calc(48px * var(--ui-scale));
@@ -189,7 +189,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .pause { --round-art: url("../assets/ui/btn_pause.webp"); }
 .close-button { --round-art: url("../assets/ui/panel_close.webp"); width: 40px; height: 40px; }
 
-.vital { display: grid; gap: calc(4px * var(--ui-scale)); width: calc(170px * var(--ui-scale)); }
+.vital { display: grid; gap: calc(4px * var(--ui-scale)); min-width: 0; }
 .hp {
   position: relative;
   height: calc(25px * var(--ui-scale));
@@ -299,7 +299,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .location {
   position: fixed;
   z-index: 3;
-  top: var(--safe-top);
+  top: var(--location-top);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -316,22 +316,19 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .sink-count { display: flex; align-items: center; gap: 3px; margin-left: 2px; padding-left: 6px; border-left: 1px solid #ffdc8a73; }
 
 #top-notices {
-  --notice-top: 46px;
   position: fixed;
   z-index: 4;
-  inset: calc(var(--safe-top) + var(--notice-top) * var(--ui-scale)) var(--safe-right) auto var(--safe-left);
+  inset: calc(var(--location-top) + 38px * var(--ui-scale)) var(--hud-center-inset) auto;
   display: grid;
   justify-items: center;
   gap: 5px;
   pointer-events: none;
 }
-#top-notices:has(#event-boss:not([hidden])) #quest { display: none; }
 #quest {
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
   align-items: center;
   gap: calc(9px * var(--ui-scale));
-  width: min(calc(100% - 16px), calc(330px * var(--ui-scale)));
   padding: calc(6px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(7px * var(--ui-scale));
   border: solid transparent;
   border-width: 7px 20px;
@@ -394,17 +391,16 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   position: absolute;
   width: 100%;
   height: 100%;
-  color: #ffe1a4c9;
-  opacity: .84;
-  filter: drop-shadow(0 2px 2px #321e17);
-  z-index: -1;
+  filter: drop-shadow(0 2px 3px #24160fbd);
 }
 #stick i {
-  width: 42%; aspect-ratio: 1;
-  border: 3px solid #80501f;
+  z-index: 1;
+  width: 17%;
+  aspect-ratio: 1;
+  border: 1px solid #684018;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 27%, #fff5c0, var(--brass) 44%, var(--brass-dark) 78%);
-  box-shadow: inset 0 0 0 3px #fff1b888, inset 0 0 0 6px #a66526a0, 0 3px 0 #4d2a1b, 0 5px 9px #0727388c;
+  background: radial-gradient(circle at 34% 28%, #fff1ac, #ce9444 44%, #67421e 93%);
+  box-shadow: inset 0 0 0 2px #ffe6a166, 0 2px 4px #25170fc2;
 }
 
 .enemy { display: grid; justify-items: center; gap: calc(3px * var(--ui-scale)); }
@@ -473,19 +469,6 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .monster-name { color: #ffe0b2; font-size: calc(12px * var(--ui-scale)); text-shadow: 0 2px 4px #211a32; white-space: nowrap; }
 @keyframes toast-in { from { opacity: 0; } }
 
-#upgrade-open {
-  position: fixed;
-  z-index: 3;
-  bottom: calc(var(--safe-bottom) + 6px * var(--ui-scale));
-  left: 50%;
-  translate: -50% 0;
-  min-width: calc(145px * var(--ui-scale));
-  font-size: calc(19px * var(--ui-scale));
-}
-#upgrade-open .icon {
-  width: 1.6em;
-  height: 1.6em;
-}
 #upgrade-open.affordable::after {
   content: "";
   position: absolute;
@@ -635,6 +618,57 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .panel { padding: 5px; }
 .port-card { padding: 2px 5px 3px; }
 #message { padding: 0 6px; }
+#game-surface:has(#menu.chart-panel[open]) #menu-backdrop {
+  background: radial-gradient(ellipse, #26180f9c, #140e0bef 85%), var(--wood);
+}
+#menu.chart-panel {
+  --chart-width: calc(100cqw - var(--safe-left) - var(--safe-right) - 12px);
+  --chart-height: calc(100cqh - var(--safe-top) - var(--safe-bottom) - 12px);
+  box-sizing: border-box;
+  width: min(var(--chart-width), calc(var(--chart-height) * 1.5));
+  height: min(var(--chart-height), calc(var(--chart-width) / 1.5));
+  border: 0;
+  padding: 0;
+  filter: none;
+  animation: none;
+}
+#menu.chart-panel .panel-head {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+#menu.chart-panel .close-button {
+  top: 0;
+  right: 0;
+  pointer-events: auto;
+}
+.chart-panel #menu-title, #chart-progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#chart-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  filter: drop-shadow(0 12px 12px #100a08);
+}
+#chart-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+#chart-canvas:active { cursor: grabbing; }
 .panel-sheet {
   display: flex;
   flex-direction: column;
@@ -782,14 +816,10 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #victory-stats dd { margin: 0; padding: 6px 0 6px 4px; text-align: right; font: 400 calc(15px * var(--ui-scale))/1.3 var(--title); }
 
 @container (max-width: 760px) {
-  .vital { width: calc(105px * var(--ui-scale)); }
-  #top-notices { --notice-top: 90px; }
-  .location { top: calc(var(--safe-top) + 57px * var(--ui-scale)); }
   #quest { padding-block: 5px; }
-  #nav-bounds { top: calc(var(--safe-top) + 154px * var(--ui-scale)); }
 }
 @container (max-width: 390px) {
-  .ship-hud, .wallet { gap: 5px; }
+  .wallet { gap: 5px; }
   .currency { padding-right: 8px; }
   .panel-head { margin-left: 0; padding-inline: 1px; }
   .panel-sheet > :is(.menu-content, #upgrade-content) { padding-inline: 2px; }
@@ -843,7 +873,6 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   text-shadow: 0 1px 3px #240e14;
 }
 #event-hud:not(:has(> :not([hidden]))) { display: none; }
-#quest:not([hidden]) + #event-hud { margin-top: calc(8px * var(--ui-scale)); }
 #event-banner, .event-nameplate {
   background: url("../assets/ui/ribbon_red.webp") center / 100% 100% no-repeat;
   padding: .3em 3.2em 1em;
@@ -1057,20 +1086,23 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .title-secondary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(10px * var(--ui-scale)); }
 .title-secondary .install-button { min-height: calc(48px * var(--ui-scale)); font-size: calc(14px * var(--ui-scale)); }
 
-/* Quest panel docked bottom-right so it no longer covers the sea ahead */
-#quest {
+.quest-dock {
   position: fixed;
   z-index: 3;
   right: var(--safe-right);
-  bottom: calc(var(--safe-bottom) + 6px * var(--ui-scale));
+  bottom: var(--safe-bottom);
   width: var(--quest-width);
+  display: grid;
+  gap: calc(4px * var(--ui-scale));
+  pointer-events: none;
+}
+#quest {
   border-width: 6px 16px;
   gap: calc(6px * var(--ui-scale));
 }
 #quest-chapter, #quest-title, #quest-hint { padding-left: calc(10px * var(--ui-scale)); }
 #quest-title { font-size: calc(12px * var(--ui-scale)); }
 #quest .chest-icon { scale: .85; }
-#quest:not([hidden]) + #event-hud { margin-top: 0; }
 
 /* HP and event gauges: the bar sits inside the frame slot, the frame rim drawn over it */
 .hp {
@@ -1088,37 +1120,59 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #hp-value, #hp-regen { z-index: 1; }
 .event-gauge { position: relative; padding: calc(24px * var(--ui-scale) * .3) 12.4% calc(24px * var(--ui-scale) * .33) 12%; }
 
-/* Daily and upgrade share a frame and right edge. */
-#daily-open, #upgrade-open {
+#game-surface {
+  --action-width: calc(104px * var(--ui-scale));
+  --action-height: calc(40px * var(--ui-scale));
+  --quest-width: min(29cqw, calc(225px * var(--ui-scale)));
+  --map-size: min(calc(118px * var(--ui-scale)), 25cqh, 25cqw);
+  --location-top: var(--safe-top);
+  --hud-center-inset: max(
+    var(--safe-left) + var(--map-size),
+    var(--safe-right) + var(--action-width) + 18px
+  );
+  --hud-bottom-inset: max(var(--safe-left), var(--safe-right)) + var(--quest-width);
+}
+#game-surface:has(#minimap[aria-pressed=true]) {
+  --map-size: min(calc(220px * var(--ui-scale)), 50cqh, 25cqw);
+}
+.hud-actions {
   position: fixed;
+  z-index: 3;
   top: calc(var(--safe-top) + 52px * var(--ui-scale));
   right: var(--safe-right);
-  bottom: auto;
-  left: auto;
-  translate: none;
-  width: calc(104px * var(--ui-scale));
-  height: calc(40px * var(--ui-scale));
+  display: grid;
+  gap: calc(5px * var(--ui-scale));
+  width: var(--action-width);
+}
+.hud-actions > button {
+  position: relative;
+  height: var(--action-height);
   min-width: 0;
   min-height: 0;
   padding: 0;
   font-size: calc(14px * var(--ui-scale));
 }
-#upgrade-open { top: calc(var(--safe-top) + 97px * var(--ui-scale)); }
-
-#game-hud {
-  --quest-width: min(calc(50cqw - 170px * var(--ui-scale)), calc(225px * var(--ui-scale)));
-  --map-size: min(calc(118px * var(--ui-scale)), 25cqh, 25cqw);
-  --map-fps-space: 0px;
+#upgrade-open.tutorial-target::before {
+  top: calc(50% - 7px);
+  right: calc(100% + 3px);
+  bottom: auto;
+  left: auto;
+  border: 7px solid transparent;
+  border-left: 11px solid #ffe68b;
 }
-#game-hud:has(#minimap[aria-pressed=true]) {
-  --map-size: min(calc(220px * var(--ui-scale)), 50cqh, 25cqw);
+@container (max-width: 1000px) {
+  #game-surface { --location-top: calc(var(--safe-top) + 48px * var(--ui-scale)); }
 }
-#game-hud:has(#fps:not([hidden])) { --map-fps-space: calc(18px * var(--ui-scale)); }
+@media (max-height: 450px), (orientation: portrait) and (pointer: coarse) and (max-width: 450px) {
+  #game-surface { --action-height: 30px; }
+  .hud-actions { gap: 3px; }
+  #quest { padding-block: 4px; }
+}
 #minimap {
   position: fixed;
   z-index: 3;
   left: var(--safe-left);
-  bottom: calc(var(--safe-bottom) + var(--map-fps-space));
+  top: var(--safe-top);
   display: grid;
   place-items: stretch;
   width: var(--map-size);
@@ -1154,10 +1208,10 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
   visibility: hidden;
 }
 #endless-card {
-  left: calc(var(--safe-left) + var(--map-size) + 10px * var(--ui-scale));
-  bottom: var(--safe-bottom);
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + 18px * var(--ui-scale));
   width: max-content;
-  max-width: min(calc(290px * var(--ui-scale)), 46cqw);
+  max-width: var(--quest-width);
   translate: none;
   animation: none;
 }
@@ -1166,8 +1220,46 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
   padding: 0 calc(5px * var(--ui-scale));
 }
 #hint {
-  max-width: min(38rem, calc(100% - 2 * (8px + max(
-    var(--safe-left) + var(--map-size),
-    var(--safe-right) + var(--quest-width)
-  ))));
+  max-width: min(38rem, calc(100% - 2 * (8px + var(--hud-bottom-inset))));
+  white-space: normal;
+}
+.port-card:not(#endless-card) {
+  max-width: calc(100% - 2 * (8px + var(--hud-bottom-inset)));
+}
+
+#quest-log-content h3 {
+  margin: 0 0 4px;
+  font: 400 calc(15px * var(--ui-scale))/1.3 var(--title);
+}
+#quest-log-content ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#quest-log-content li {
+  display: grid;
+  gap: 2px;
+  padding: .35em .6em;
+  border: 1px solid #9e6c374f;
+  border-radius: 5px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.quest-complete, .quest-locked { color: #72563c; }
+.quest-current {
+  background: #ffe39b;
+  box-shadow: inset 0 0 0 1px #ad702c;
+}
+
+/* Keep the boss name and health together when the ship is near a HUD edge. */
+.boss-label {
+  --boss-top: calc(var(--location-top) + 38px * var(--ui-scale));
+  transform: translate(
+    clamp(var(--hud-center-inset), calc(var(--boss-x) - 50%), calc(100cqw - var(--hud-center-inset) - 100%)),
+    clamp(var(--boss-top), calc(var(--boss-y) - 100%), calc(100cqh - var(--safe-bottom) - 48px * var(--ui-scale) - 100%))
+  );
+}
+#game-surface:has(#event-hud > :not([hidden])) .boss-label {
+  --boss-top: calc(var(--location-top) + 154px * var(--ui-scale));
 }

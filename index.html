@@ -63,7 +63,6 @@
     <symbol id="sp-anchor" viewBox="0 0 24 24"><image href="./assets/icons/icon_anchor.webp" width="24" height="24"/></symbol>
     <symbol id="sp-hammer" viewBox="0 0 24 24"><image href="./assets/icons/icon_hammer.webp" width="24" height="24"/></symbol>
     <symbol id="sp-flag" viewBox="0 0 24 24"><image href="./assets/icons/icon_flag.webp" width="24" height="24"/></symbol>
-    <symbol id="sp-helm" viewBox="0 0 24 24"><path d="M12 1v22M1 12h22M4.2 4.2l15.6 15.6m0-15.6L4.2 19.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="#633919" stroke-width="3"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></symbol>
     <symbol id="sp-needle" viewBox="0 0 24 24"><path d="M1 3 23 12 1 21l5-9Z" fill="currentColor" stroke="#3b2414" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 12h14L3 5Z" fill="#fff" opacity=".55"/></symbol>
     <symbol id="sp-point" viewBox="0 0 24 24"><path d="M12 21 3 11h5V3h8v8h5Z" fill="currentColor" stroke="#3b2414" stroke-width="1.5" stroke-linejoin="round"/></symbol>
     <symbol id="sp-emblem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="#0d3b52" stroke="#b07a1c" stroke-width=".8"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff1b8" stroke-width=".45" stroke-dasharray=".45 .7"/><path d="M4 17 16 4l3-2-1 4L6 19l1 1-1 1-2-2-2 2-1-1 2-2-1-1 1-1Zm16 0L8 4 5 2l1 4 12 13-1 1 1 1 2-2 2 2 1-1-2-2 1-1-1-1Z" fill="#f2c14e" stroke="#482916" stroke-width=".6"/><use href="#sp-skull" x="5" y="4" width="14" height="14" color="#fff1b8"/></symbol>
@@ -77,25 +76,24 @@
   <div id="evolve-flash" aria-hidden="true"></div>
   <div id="game-hud" hidden>
     <header class="hud">
-      <div class="ship-hud">
-        <button id="pause" class="pause" type="button" aria-label="暫停"></button>
-        <div class="vital">
-          <div class="hp" role="progressbar" aria-label="船體耐久"><span id="hp-fill"></span><b id="hp-value"></b><i id="hp-regen" title="耐久恢復中" aria-hidden="true" hidden>+</i></div>
-          <div class="cargo"><svg class="icon crate-icon" aria-hidden="true"><use href="#sp-crate"/></svg><b id="cargo-count"></b><div class="track"><span id="cargo-fill"></span></div></div>
-        </div>
-      </div>
-      <button id="daily-open" class="primary-button" type="button" aria-expanded="false" aria-controls="daily-panel">每日<i id="daily-dot" hidden></i></button>
       <div class="wallet">
         <div class="currency" id="gold-wallet"><output id="gold" aria-label="金幣"></output></div>
         <div class="currency" id="gem-wallet"><img class="icon wallet-icon" src="./assets/ui/icon_gem.webp" alt=""><output id="gems" aria-label="寶石"></output></div>
       </div>
+      <button id="pause" class="pause" type="button" aria-label="暫停"></button>
     </header>
     <div class="location"><svg class="icon " aria-hidden="true"><use href="#sp-flag"/></svg><span id="location"></span><span class="sink-count" title="沉沒敵船"><svg class="icon " aria-hidden="true"><use href="#sp-skull"/></svg> <output id="sink-count" aria-label="沉沒敵船">0</output></span></div>
-    <div id="top-notices">
+    <div class="quest-dock">
       <section id="quest" aria-label="目前任務">
         <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
         <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
       </section>
+      <div class="vital">
+        <div class="hp" role="progressbar" aria-label="船體耐久"><span id="hp-fill"></span><b id="hp-value"></b><i id="hp-regen" title="耐久恢復中" aria-hidden="true" hidden>+</i></div>
+        <div class="cargo"><svg class="icon crate-icon" aria-hidden="true"><use href="#sp-crate"/></svg><b id="cargo-count"></b><div class="track"><span id="cargo-fill"></span></div></div>
+      </div>
+    </div>
+    <div id="top-notices">
       <section id="event-hud" aria-label="特殊事件">
         <strong id="event-banner" role="status" hidden></strong>
         <div id="event-boss" role="progressbar" aria-label="首領耐久" aria-valuemin="0" aria-valuemax="100" hidden>
@@ -111,7 +109,58 @@
     <div id="nav-bounds" aria-hidden="true"></div>
     <div id="navigation" aria-hidden="true"></div>
     <div id="full-callout" class="world-label" hidden>貨艙已滿</div>
-    <div id="stick" hidden><i></i><svg class="icon stick-wheel" aria-hidden="true"><use href="#sp-helm"/></svg></div>
+    <div id="stick" aria-hidden="true" hidden><svg class="stick-wheel" viewBox="0 0 220 220" aria-hidden="true">
+      <defs>
+        <linearGradient id="helm-spoke">
+          <stop stop-color="#210f0a"/><stop offset=".2" stop-color="#60331e"/><stop offset=".36" stop-color="#b77342"/>
+          <stop offset=".48" stop-color="#e2a66b"/><stop offset=".57" stop-color="#9a5632"/><stop offset=".8" stop-color="#542a19"/><stop offset="1" stop-color="#240f0b"/>
+        </linearGradient>
+        <linearGradient id="helm-rim" x2=".96" y2="1">
+          <stop stop-color="#efb87c"/><stop offset=".15" stop-color="#8d4d2e"/><stop offset=".43" stop-color="#59301d"/>
+          <stop offset=".66" stop-color="#784124"/><stop offset="1" stop-color="#2a140e"/>
+        </linearGradient>
+        <linearGradient id="helm-brass" x2=".85" y2="1">
+          <stop stop-color="#ffebaf"/><stop offset=".2" stop-color="#c98f43"/><stop offset=".42" stop-color="#75501f"/>
+          <stop offset=".57" stop-color="#e1aa54"/><stop offset=".72" stop-color="#f9d78e"/><stop offset="1" stop-color="#73501f"/>
+        </linearGradient>
+        <radialGradient id="helm-stud" cx=".35" cy=".3">
+          <stop stop-color="#ffffd3"/><stop offset=".45" stop-color="#e5ac51"/><stop offset="1" stop-color="#70431d"/>
+        </radialGradient>
+        <pattern id="helm-grain" width="54" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+          <path d="M-4 3Q12 0 26 4T58 3M-2 9Q10 6 24 9T57 8M-4 13Q6 9 17 13T40 15T58 13M-3 20Q15 14 31 19T58 19" fill="none" stroke="#2c130c" stroke-opacity=".48" stroke-width="1"/>
+          <path d="M-3 6Q13 4 24 6T58 5M-4 17Q15 12 34 17T58 16" fill="none" stroke="#ffd79b" stroke-opacity=".28" stroke-width=".7"/>
+        </pattern>
+        <g id="helm-handle">
+          <path d="M104 110 104 53Q104 46 101.5 42Q100 38 103 34L105 29Q105 25 101 22Q96 17 100 12Q103 8 110 8Q117 8 120 12Q124 17 119 22Q115 25 115 29L117 34Q120 38 118.5 42Q116 46 116 53L116 110Z" fill="url(#helm-spoke)" stroke="#2c140d" stroke-width="1.4"/>
+          <path d="M104 18Q111 22 117 17M104 36Q110 39 116 36M104 40Q110 43 116 40M108 49Q111 66 108 85" fill="none" stroke="#f5c182" stroke-opacity=".55" stroke-width="1"/>
+        </g>
+        <g id="helm-fastener">
+          <circle cx="110" cy="91" r="2.5" fill="url(#helm-stud)" stroke="#68421c" stroke-width=".8"/>
+          <path d="M109 91h2" stroke="#734a1f" stroke-width=".6"/>
+        </g>
+      </defs>
+      <g>
+        <use href="#helm-handle"/><use href="#helm-handle" transform="rotate(45 110 110)"/>
+        <use href="#helm-handle" transform="rotate(90 110 110)"/><use href="#helm-handle" transform="rotate(135 110 110)"/>
+        <use href="#helm-handle" transform="rotate(180 110 110)"/><use href="#helm-handle" transform="rotate(225 110 110)"/>
+        <use href="#helm-handle" transform="rotate(270 110 110)"/><use href="#helm-handle" transform="rotate(315 110 110)"/>
+      </g>
+      <g fill="none">
+        <circle cx="110" cy="110" r="67" stroke="#2a140e" stroke-width="23"/>
+        <circle cx="110" cy="110" r="67" stroke="url(#helm-rim)" stroke-width="20"/>
+        <circle cx="110" cy="110" r="67" stroke="url(#helm-grain)" stroke-width="18"/>
+        <circle cx="110" cy="110" r="76" stroke="url(#helm-brass)" stroke-width="3"/>
+        <circle cx="110" cy="110" r="72.5" stroke="#f8c08c" stroke-opacity=".62" stroke-width="1.4"/>
+        <circle cx="110" cy="110" r="58.5" stroke="#cf8a54" stroke-opacity=".68" stroke-width="1.5"/>
+        <path d="M51 76a68 68 0 0 1 98-22M169 143a68 68 0 0 1-66 35" stroke="#ffd29c" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+      </g>
+      <circle cx="110" cy="110" r="26" fill="#2b170f"/>
+      <circle cx="110" cy="110" r="24" fill="url(#helm-brass)" stroke="#e9bc75" stroke-width="1"/>
+      <circle cx="110" cy="110" r="14.5" fill="url(#helm-brass)" stroke="#735024" stroke-width="1.5"/>
+      <use href="#helm-fastener"/><use href="#helm-fastener" transform="rotate(60 110 110)"/>
+      <use href="#helm-fastener" transform="rotate(120 110 110)"/><use href="#helm-fastener" transform="rotate(180 110 110)"/>
+      <use href="#helm-fastener" transform="rotate(240 110 110)"/><use href="#helm-fastener" transform="rotate(300 110 110)"/>
+    </svg><i></i></div>
     <div id="hint" hidden><svg class="icon " aria-hidden="true"><use href="#sp-point"/></svg><span></span></div>
     <div id="tutorial-hand" aria-hidden="true" hidden><svg viewBox="0 0 40 46"><path d="M12 35 5 26c-2-4 1-6 4-4l5 5V7a4 4 0 0 1 8 0v13c2-3 6-2 7 1 3-2 7 0 7 4v7c0 5-4 8-5 11H17c-1-3-3-6-5-8Z"/></svg></div>
     <div id="tutorial-pop" role="status" hidden>步驟完成！</div>
@@ -133,7 +182,12 @@
       <div><strong>造船廠</strong><small>整備船艦後再出航</small></div>
       <button id="yard-upgrade" class="primary-button" type="button">查看升級</button>
     </aside>
-    <button id="upgrade-open" class="primary-button" type="button">升級</button>
+    <div class="hud-actions">
+      <button id="daily-open" class="primary-button" type="button" aria-expanded="false" aria-controls="daily-panel">每日<i id="daily-dot" hidden></i></button>
+      <button id="upgrade-open" class="primary-button" type="button">升級</button>
+      <button id="chart-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false" aria-keyshortcuts="M">航海圖</button>
+      <button id="quest-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false">任務</button>
+    </div>
     <output id="fps" hidden></output>
   </div>
   <section id="title-screen" class="screen title-screen" aria-label="標題畫面">
@@ -153,6 +207,11 @@
   <dialog id="menu" class="panel" aria-modal="true" aria-labelledby="menu-title">
     <div class="panel-sheet">
       <div class="panel-head ribbon"><h2 id="menu-title"></h2><button id="close-menu" class="close-button" type="button" aria-label="關閉"></button></div>
+      <div id="chart-content" hidden>
+        <canvas id="chart-canvas" aria-describedby="chart-progress" aria-label="航海圖"></canvas>
+        <div id="chart-progress"></div>
+      </div>
+      <div id="quest-log-content" class="menu-content" tabindex="0" aria-labelledby="menu-title" hidden></div>
       <div id="pause-content" class="menu-content" hidden>
         <button id="resume" class="primary-button" type="button">繼續航行</button>
         <button id="achievements-open" class="retention-tab" type="button">成就</button>

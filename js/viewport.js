@@ -9,20 +9,17 @@ export function measureViewport() {
 }
 
 // When the phone is turned upright the game is drawn turned a quarter, matching
-// whichever landscape side the player last held, so the picture does not move.
+// always the same (clockwise) side; it does not auto-switch.
 let turn = 'cw';
 function landscapeAngle() {
   const a = screen.orientation?.angle ?? window.orientation;
   return typeof a === 'number' ? ((a % 360) + 360) % 360 : null;
 }
 function trackTurn() {
-  if (!portrait.matches) {
-    const a = landscapeAngle();
-    if (a === 90) turn = 'cw';
-    else if (a === 270) turn = 'ccw';
-  }
-  if (turn === 'ccw') document.documentElement.dataset.turn = 'ccw';
-  else delete document.documentElement.dataset.turn;
+  // Fixed to one direction: always the clockwise turn, never switch to ccw.
+  turn = 'cw';
+  delete document.documentElement.dataset.turn;
+  screen.orientation?.lock?.('landscape-primary').catch(() => {});
 }
 trackTurn();
 screen.orientation?.addEventListener?.('change', trackTurn);

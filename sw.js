@@ -1,9 +1,12 @@
-const CACHE = 'sea-plunder-v2';
+const CACHE = 'sea-plunder-v5';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
   'index.html',
   'js/minimap.js',
+  'js/chart.js',
+  'js/chart-art.js',
+  'js/exploration.js',
   'manifest.webmanifest',
   'vendor/three.module.min.js',
   'assets/apple-touch-icon.png',

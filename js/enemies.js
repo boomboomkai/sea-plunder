@@ -241,13 +241,16 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
       }
     },
     render(t,camera,endless=false) {
-      for(const {ship,label,ring} of brains){
+      for(const {ship,label,ring,type} of brains){
         const d=endless&&!ship.endless?Infinity:distance(ship,player);
         ring.update(t,ship.disabled&&ship.deadAt===null&&d<VIEW.visibleDistance);
         const p=d<E.labelRange&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height*(ship.style.scale??1)+.72,ship.z);
         label.el.hidden=!p;
         if(!p) continue;
-        label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
+        if(type==='boss'){
+          label.el.style.setProperty('--boss-x',`${p[0]}px`);
+          label.el.style.setProperty('--boss-y',`${p[1]}px`);
+        } else label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
         const filled=Math.ceil(ship.hp/ship.stats.hp*E.healthSegments);
         if(label.filled!==filled){
           label.filled=filled;

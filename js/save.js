@@ -1,4 +1,5 @@
 import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY } from './config.js';
+import { decodeExploration,encodeExploration } from './exploration.js';
 
 export const validLevel=value=>Math.min(PLAYER.maxLevel,Math.max(1,Math.floor(Number(value)||1)));
 const number=(value,fallback=0)=>Number.isFinite(value)&&value>=0?Math.min(value,Number.MAX_SAFE_INTEGER):fallback;
@@ -19,6 +20,7 @@ export function cleanSave(raw={}) {
     cargo:Array.isArray(raw.cargo)?raw.cargo.slice(0,limit).map(int).filter(Boolean):[],
     unlocked:[raw.unlocked?.[0]===true,raw.unlocked?.[0]===true&&raw.unlocked?.[1]===true],
     quest,
+    exploration:encodeExploration(decodeExploration(raw.exploration)),
     eventClears:Object.fromEntries(EVENT_KEYS.flatMap(key=>Number.isFinite(raw.eventClears?.[key])?[[key,number(raw.eventClears[key])]]:[])),
     bossDefeated:raw.bossDefeated===true, victorySeen:raw.victorySeen===true, tutorial:Math.min(TUTORIAL.done,int(raw.tutorial)),
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,

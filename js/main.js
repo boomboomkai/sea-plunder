@@ -13,6 +13,8 @@ import { createEconomy,inHarbor,playerStats } from './economy.js';
 import { createBoarding } from './boarding.js';
 import { createGates,createQuests } from './quests.js';
 import { createNavigation } from './navigation.js';
+import { createExploration } from './exploration.js';
+import { createChart } from './chart.js';
 import { createMinimap } from './minimap.js';
 import { createAudio } from './audio.js';
 import { showStudioSplash } from './splash.js';
@@ -273,7 +275,9 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
 });
 const tutorial=createTutorial(scene,player,data,enemies,economy);
 const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,enemies.brains,quests,gates,economy,data,monsters.actors,events.site);
-const minimap=createMinimap(get('minimap'),{player,data,ships,monsters,events,endless,gates,economy,navigation});
+const exploration=createExploration(data);
+const minimap=createMinimap(get('minimap'),{player,data,ships,monsters,events,endless,gates,economy,navigation,exploration});
+const drawChart=createChart(get('chart-canvas'),get('chart-progress'),{player,data,gates,navigation,events,endless,exploration});
 const dailyPanel=get('daily-panel');
 const eventBanner=get('event-banner'),eventBoss=get('event-boss'),eventName=get('event-name');
 const eventTrail=get('event-trail'),eventFill=get('event-fill'),eventPhase=get('event-phase'),eventShield=get('event-shield'),eventSlow=get('event-slow'),eventFlash=get('event-flash');
@@ -462,6 +466,7 @@ function simulate(dt){
   resolveCollisions(combatShips,collisionCircles);
   enemies.constrain();
   if(!debugEvent&&!endless.active) gates.step(now,dt);
+  if(!endless.active&&player.deadAt===null) exploration.update(player.x,player.z,now);
   seaFog.step(now,dt,endless.active);
   monsters.step(now,dt,endless.active);
   combat.update(combatShips,now,endless.active?endless.targets:events.targets.length?[...monsters.targets,...events.targets]:monsters.targets);
@@ -487,6 +492,7 @@ function simulate(dt){
 }
 const MUSIC_BOSS_RANGE=150;
 function frame(stamp){
+  if(ui.mode==='chart') drawChart(stamp);
   if(document.hidden) return;
   const raw=lastFrame===undefined?0:(stamp-lastFrame)/1000;
   const previousStamp=lastFrame??stamp;
