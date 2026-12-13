@@ -1,0 +1,212 @@
+import * as THREE from 'three';
+import { FX as F, TAU } from './config.js';
+import { waveHeight } from './ocean.js';
+
+const temp=new THREE.Object3D();
+const noColor=new THREE.Color();
+const point=new THREE.Vector3();
+const screen=[0,0],offset=[0,0];
+
+export function spriteIcon(name,className=''){
+  return '<svg class="icon '+className+'" aria-hidden="true"><use href="#sp-'+name+'"/></svg>';
+}
+
+export function screenPosition(camera,x,y,z) {
+  point.set(x,y,z).project(camera);
+  if(point.z>1||point.z< -1||Math.abs(point.x)>1.15||Math.abs(point.y)>1.15) return null;
+  screen[0]=(point.x+1)*innerWidth/2;
+  screen[1]=(1-point.y)*innerHeight/2;
+  return screen;
+}
+
+export function createVfx(scene,overlay) {
+  const particles=Array.from({length:F.pool},()=>({life:0}));
+  const geometries={cloud:new THREE.IcosahedronGeometry(1,0),spark:new THREE.OctahedronGeometry(),wood:new THREE.BoxGeometry(.48,1.48,.37)};
+  const batches={};
+  for(const [name,geometry] of Object.entries(geometries)){
+    const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial(),F.pool);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count=0;
+    mesh.frustumCulled=false;
+    mesh.setColorAt(0,noColor);
+    scene.add(mesh);
+    batches[name]=mesh;
+  }
+  const mistGeometry=geometries.cloud.clone();
+  const opacity=new THREE.InstancedBufferAttribute(new Float32Array(F.pool),1).setUsage(THREE.DynamicDrawUsage);
+  mistGeometry.setAttribute('particleOpacity',opacity);
+  const mistMaterial=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false});
+  mistMaterial.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float particleOpacity; varying float vParticleOpacity;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvParticleOpacity = particleOpacity;');
+    shader.fragmentShader='varying float vParticleOpacity;\n'+
+      shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.a *= vParticleOpacity;');
+  };
+  const mist=new THREE.InstancedMesh(mistGeometry,mistMaterial,F.pool);
+  mist.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mist.frustumCulled=false;
+  mist.setColorAt(0,noColor);
+  scene.add(mist);
+  const meshes=[...Object.values(batches),mist];
+  const colors=Object.fromEntries(Object.entries(F.groups).map(([key,style])=>[key,new THREE.Color(style.color)]));
+  const numbers=Array.from({length:F.damagePool},()=>{
+    const el=document.createElement('div');
+    el.className='damage';
+    el.hidden=true;
+    el.innerHTML=spriteIcon('coin','damage-coin')+'<span></span>';
+    overlay.append(el);
+    return {el,text:el.lastElementChild,life:0};
+  });
+  let cursor=0, numberCursor=0, trauma=0;
+  return {
+    emit(key,x,y,z,guns=1){
+      const spec=F.groups[key];
+      for(let i=0;i<Math.round(spec.count/guns);i++){
+        const p=particles[cursor++%particles.length];
+        const a=Math.random()*TAU;
+        const speed=spec.speed*(.35+Math.random()*.65);
+        const life=spec.life*(.68+Math.random()*.32);
+        Object.assign(p,{
+          spec,color:colors[key],life,total:life,
+          x:x+Math.cos(a)*spec.spread*Math.random(),y,z:z+Math.sin(a)*spec.spread*Math.random(),
+          vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:spec.rise*(.48+Math.random()*.52),
+          size:spec.size*(.6+Math.random()*.65),angle:a
+        });
+      }
+    },
+    damage(ship,value,kind){
+      const n=numbers[numberCursor++%numbers.length];
+      Object.assign(n,{x:ship.x,y:ship.root.position.y+(ship.width??0)+.9,z:ship.z,life:F.damageLife});
+      n.text.textContent=`${kind==='loot'?'+':'−'}${Math.ceil(value)}`;
+      n.el.classList.toggle('loot',kind==='loot');
+      n.el.classList.toggle('critical',kind==='critical');
+      n.el.style.setProperty('--hit-scale',kind==='loot'?1:Math.min(1.45,1+Math.max(0,value-20)/100));
+      n.el.classList.toggle('hurt',!!ship.isPlayer);
+    },
+    shake(amount){trauma=Math.max(trauma,amount);},
+    cameraOffset(t,dt){
+      const amplitude=trauma;
+      trauma=Math.max(0,trauma-dt*F.shakeHurt/F.shakeTime);
+      offset[0]=Math.sin(t*F.shakeHz)*amplitude;
+      offset[1]=Math.cos(t*F.shakeHz*.81)*amplitude;
+      return offset;
+    },
+    update(dt,camera){
+      for(const mesh of meshes) mesh.count=0;
+      for(const p of particles){
+        if(p.life<=0) continue;
+        p.life-=dt;
+        if(p.life<=0) continue;
+        p.x+=p.vx*dt;
+        p.z+=p.vz*dt;
+        p.y+=p.vy*dt;
+        if(p.spec.fall) p.vy-=F.gravity*dt;
+        p.angle+=dt*3.4;
+        const age=1-p.life/p.total;
+        const scale=p.size*(1+age*p.spec.grow)*Math.min(1,p.life/p.total*3);
+        temp.position.set(p.x,p.y,p.z);
+        temp.rotation.set(p.angle,p.angle*.7,p.angle*.44);
+        temp.scale.setScalar(scale);
+        temp.updateMatrix();
+        const mesh=p.spec.opacity?mist:batches[p.spec.shape??'cloud'];
+        if(mesh===mist) opacity.setX(mesh.count,p.spec.opacity*(1-age));
+        mesh.setMatrixAt(mesh.count,temp.matrix);
+        mesh.setColorAt(mesh.count++,p.color);
+      }
+      for(const mesh of meshes){
+        mesh.instanceMatrix.needsUpdate=true;
+        mesh.instanceColor.needsUpdate=true;
+      }
+      opacity.needsUpdate=true;
+      for(const n of numbers){
+        n.life-=dt;
+        const p=n.life>0&&screenPosition(camera,n.x,n.y+(1-n.life/F.damageLife)*F.damageRise,n.z);
+        n.el.hidden=!p;
+        if(p){
+          n.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%)`;
+          n.el.style.opacity=Math.min(1,n.life/F.damageLife*2).toFixed(2);
+        }
+      }
+    }
+  };
+}
+
+export function createWake(scene,ship) {
+  const strips=[];
+  for(const side of [-1,1]) {
+    const vertices=new Float32Array((F.wakePoints-1)*18);
+    const opacity=new Float32Array((F.wakePoints-1)*6);
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(vertices,3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('opacityWeight',new THREE.BufferAttribute(opacity,1).setUsage(THREE.DynamicDrawUsage));
+    const material=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,side:THREE.DoubleSide,
+      vertexShader:`attribute float opacityWeight; varying float alpha;
+      void main(){alpha=opacityWeight;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader:`varying float alpha; void main(){gl_FragColor=vec4(0.87,1.0,0.97,alpha);}`
+    });
+    const mesh=new THREE.Mesh(geo,material);
+    mesh.frustumCulled=false;
+    mesh.visible=false;
+    scene.add(mesh);
+    const rows=Array.from({length:F.wakePoints},()=>({x:0,z:0,nx:0,nz:0,t:0}));
+    strips.push({side,geo,mesh,vertices,opacity,rows,head:0,count:0});
+  }
+  const triangles=[0,1,2,1,3,2];
+  const corners=new Float32Array(16);
+  function edge(p,sign,side,t,index){
+    const age=(t-p.t)/F.wakeTime;
+    const width=F.wakeWidth*(.18+age);
+    const x=p.x+p.nx*(sign*width+side*age*.9),z=p.z+p.nz*(sign*width+side*age*.9);
+    corners[index]=x;
+    corners[index+1]=waveHeight(x,z,t)+F.wakeY;
+    corners[index+2]=z;
+    corners[index+3]=.55*(1-age)**2;
+  }
+  let next=0;
+  return {
+    clear(){for(const s of strips){s.count=0;s.mesh.visible=false;}next=0;},
+    update(t,near){
+      const moving=Math.hypot(ship.vx,ship.vz)>F.wakeMinSpeed&&ship.deadAt===null&&!ship.disabled;
+      const emit=near&&moving&&t>=next;
+      if(emit) next=t+F.wakeStep;
+      for(const strip of strips) {
+        const {side,rows,geo,mesh,vertices,opacity}=strip;
+        const size=rows.length;
+        while(strip.count&&t-rows[(strip.head+strip.count-1)%size].t>F.wakeTime) strip.count--;
+        if(emit){
+          const sin=Math.sin(ship.heading),cos=Math.cos(ship.heading);
+          strip.head=(strip.head+size-1)%size;
+          const p=rows[strip.head];
+          p.x=ship.x-sin*ship.length*.45+side*cos*ship.width*.36;
+          p.z=ship.z-cos*ship.length*.45-side*sin*ship.width*.36;
+          p.nx=cos;
+          p.nz=-sin;
+          p.t=t;
+          strip.count=Math.min(size,strip.count+1);
+        }
+        mesh.visible=near&&strip.count>1;
+        if(!mesh.visible) continue;
+        let n=0;
+        const first=rows[strip.head];
+        edge(first,-1,side,t,0);
+        edge(first,1,side,t,4);
+        for(let i=1;i<strip.count;i++){
+          const point=rows[(strip.head+i)%size];
+          edge(point,-1,side,t,8);
+          edge(point,1,side,t,12);
+          for(const corner of triangles){
+            const index=corner*4,k=n*3;
+            vertices[k]=corners[index];
+            vertices[k+1]=corners[index+1];
+            vertices[k+2]=corners[index+2];
+            opacity[n++]=corners[index+3];
+          }
+          corners.copyWithin(0,8);
+        }
+        geo.setDrawRange(0,n);
+        geo.attributes.position.needsUpdate=geo.attributes.opacityWeight.needsUpdate=true;
+      }
+    }
+  };
+}

@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, VIEW, NAV } from './config.js';
+import { waveHeight } from './ocean.js';
+import { screenPosition, spriteIcon } from './vfx.js';
+import { validLevel } from './save.js';
+
+export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
+export const totalLevel=levels=>levels.reduce((sum,lv)=>sum+lv-1,0);
+export const upgradeCost=(index,level)=>Math.round(P.baseCosts[index]*P.costGrowth**level);
+
+export function playerStats([hull,cannon,hold,sail]) {
+  let guns=P.guns;
+  for(const level of P.gunLevels) if(level<=cannon) guns=P.gunLevels.indexOf(level)+1;
+  return {
+    hp:Math.round(P.hp*P.hpGrowth**(hull-1)),damage:Math.round(P.damage*P.damageGrowth**(cannon-1)),
+    cargo:P.cargo+P.cargoStep*(hold-1),speed:P.speed+P.speedStep*(sail-1),
+    turn:P.turn+P.turnStep*(sail-1),guns,cooldown:P.cooldown
+  };
+}
+
+export function lootUnits(gold,count) {
+  const base=Math.floor(gold/count),remainder=gold%count;
+  return Array.from({length:count},(_,i)=>base+(i<remainder?1:0));
+}
+
+export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
+  const {cargo}=data;
+  const crates=[],free=[],deliveries=[];
+  const cube=new THREE.BoxGeometry();
+  const wood=new THREE.MeshStandardMaterial({color:0xa46036,flatShading:true});
+  const straps=new THREE.MeshStandardMaterial({color:0xffbf65,flatShading:true});
+  const ringMat=new THREE.MeshBasicMaterial({color:0x85ffb5,side:THREE.DoubleSide,transparent:true,depthWrite:false});
+  const yardMat=ringMat.clone();
+  yardMat.color.setHex(0xffcd77);
+  const ringGeometry=new THREE.RingGeometry(PORT.radius-.25,PORT.radius,BOARD.segments);
+  const rings=[ringMat,yardMat].map((material,i)=>{
+    const [x,z]=i?PORT.yard:PORT.unload;
+    const mesh=new THREE.Mesh(ringGeometry,material);
+    mesh.rotation.x=-Math.PI/2;
+    scene.add(mesh);
+    const label=document.createElement('span');
+    label.className='world-label';
+    label.innerHTML=spriteIcon(i?'hammer':'anchor')+(i?'造船廠':'卸貨');
+    overlay.append(label);
+    return {mesh,label,x,z};
+  });
+  const dock=new THREE.Group();
+  dock.position.set(PORT.yard[0]-2,0,PORT.yard[1]-5);
+  scene.add(dock);
+  function timber(x,y,z,sx,sy,sz,rot=0) {
+    const mesh=new THREE.Mesh(cube,wood);
+    mesh.position.set(x,y,z);
+    mesh.scale.set(sx,sy,sz);
+    mesh.rotation.z=rot;
+    dock.add(mesh);
+  }
+  for(const x of [-2.4,2.4]){
+    timber(x,.25,0,.7,.5,6);
+    for(const z of [-2,2]){
+      timber(x,1.4,z,.29,3.4,.31);
+      timber(x*.8,1.4,z,.18,3.25,.25,x*.23);
+    }
+    timber(x,2.8,0,.3,.22,5.8);
+  }
+  timber(0,.35,-2.6,5.1,.42,.6);
+  let nextUnload=0,fullAt=-Infinity,batch=0,unloading=false,wasInYard=false;
+  function piece() {
+    const reused=free.pop();
+    if(reused) return reused;
+    const mesh=new THREE.Group();
+    const body=new THREE.Mesh(cube,wood);
+    body.scale.set(.82,.7,.77);
+    mesh.add(body);
+    for(const x of [-.28,.28]){
+      const band=new THREE.Mesh(cube,straps);
+      band.position.x=x;
+      band.scale.set(.095,.73,.81);
+      mesh.add(band);
+    }
+    scene.add(mesh);
+    return {mesh};
+  }
+  function release(crate) {
+    crate.mesh.visible=false;
+    free.push(crate);
+  }
+  function drop(values,x,z,t,recovery=false) {
+    for(let i=0;i<values.length;i++){
+      const crate=piece();
+      const angle=i*TAU/Math.max(values.length,1)+t;
+      const r=PORT.crateScatter*(.45+.55*(i%3)/2);
+      Object.assign(crate,{x:x+Math.cos(angle)*r,z:z+Math.sin(angle)*r,value:values[i],recovery,ready:t+.8,expires:t+PORT.crateLife,glint:t+i*.15,angle});
+      crate.mesh.position.set(crate.x,waveHeight(crate.x,crate.z,t)+WORLD.bob,crate.z);
+      crate.mesh.visible=true;
+      crates.push(crate);
+    }
+  }
+  function credit(gold=0,gems=0) {
+    data.gold+=gold;
+    data.gems+=gems;
+    data.stats.earned+=gold;
+    if(gold>0) fx.goldGained();
+  }
+  const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-deliveries.length);
+  function load(values,x,z,t) {
+    const fit=Math.min(values.length,freeSpace());
+    for(let i=0;i<fit;i++) cargo.push(values[i]);
+    if(fit<values.length) drop(values.slice(fit),x,z,t);
+  }
+  function setLevels(levels,animate=true) {
+    const previous=player.stats,tier=player.tier;
+    for(let i=0;i<data.levels.length;i++) data.levels[i]=validLevel(levels[i]);
+    player.stats=playerStats(data.levels);
+    if(player.deadAt===null) player.hp=Math.min(player.stats.hp,Math.max(1,player.hp+player.stats.hp-previous.hp));
+    let next=0;
+    for(const threshold of P.tierLevels) if(totalLevel(data.levels)>=threshold) next++;
+    if(next!==tier||previous.guns!==player.stats.guns) player.setTier(next);
+    if(cargo.length>player.stats.cargo) drop(cargo.splice(player.stats.cargo),player.x,player.z,fx.time());
+    if(animate&&next>tier) fx.evolve();
+  }
+  function upgrade(index) {
+    const level=data.levels[index],cost=upgradeCost(index,level);
+    if(!level||level>=P.maxLevel||data.gold<cost) return false;
+    data.gold-=cost;
+    const levels=data.levels.slice();
+    levels[index]++;
+    setLevels(levels);
+    fx.sound('upgrade');
+    fx.event();
+    return true;
+  }
+  function warn(t) {
+    if(t-fullAt>=PORT.fullRepeat){
+      fullAt=t;
+      fx.sound('full');
+    }
+  }
+  function isNear(x,z,[cx,cz]) { return Math.hypot(x-cx,z-cz)<=PORT.radius; }
+  function beginDelivery(t) {
+    const crate=piece();
+    Object.assign(crate,{x:player.x,z:player.z,y:player.root.position.y+.9,value:cargo.shift(),start:t});
+    crate.mesh.visible=true;
+    deliveries.push(crate);
+  }
+  function endBatch() {
+    if(!unloading&&deliveries.length===0&&batch){
+      const value=batch;
+      batch=0;
+      fx.event('batch',value);
+    }
+  }
+
+  return {
+    credit,drop,load,setLevels,upgrade,
+    get pendingCargo(){return deliveries.map(crate=>crate.value);},
+    get chestSites(){return floats;},
+    get recoveryCrates(){return crates.filter(crate=>crate.recovery);},
+    onDeath(t){
+      cargo.sort((a,b)=>b-a);
+      const lost=Math.floor(cargo.length*P.cargoLoss);
+      drop(cargo.splice(cargo.length-lost),player.x,player.z,t,true);
+      fx.save();
+    },
+    step(t,dt) {
+      const live=player.deadAt===null;
+      const repair=inHarbor(player)?PORT.repair:t-player.lastDamageAt>=P.regenDelay?P.regenRate:0;
+      if(live&&repair) player.hp=Math.min(player.stats.hp,player.hp+player.stats.hp*repair*dt);
+      player.regenerating=live&&repair>0&&player.hp<player.stats.hp;
+      const speed=Math.hypot(player.vx,player.vz);
+      unloading=live&&speed<PORT.speed&&isNear(player.x,player.z,PORT.unload);
+      const atYard=live&&speed<PORT.speed&&isNear(player.x,player.z,PORT.yard);
+      if(atYard&&!wasInYard) fx.yard();
+      wasInYard=atYard;
+      if(unloading&&cargo.length){
+        if(t>=nextUnload){
+          nextUnload=t+PORT.unloadStep;
+          beginDelivery(t);
+        }
+      } else nextUnload=t;
+
+      for(let i=0;i<deliveries.length;){
+        const crate=deliveries[i],q=Math.min(1,(t-crate.start)/PORT.flight);
+        const [x,y,z]=PORT.warehouse;
+        crate.mesh.position.set(crate.x+(x-crate.x)*q,crate.y+(y-crate.y)*q+4*PORT.arc*q*(1-q),crate.z+(z-crate.z)*q);
+        crate.mesh.rotation.set(q*TAU,q*TAU,0);
+        if(q<1){i++;continue;}
+        deliveries.splice(i,1);
+        release(crate);
+        credit(crate.value);
+        batch+=crate.value;
+        vfx.damage({x,z,root:{position:{y}}},crate.value,'loot');
+        fx.sound('unload');
+        if(!cargo.length) unloading=false;
+        fx.event('unload',crate.value);
+      }
+      endBatch();
+
+      if(live&&cargo.length>=player.stats.cargo) warn(t);
+      for(const site of floats){
+        const {group,type}=site;
+        group.visible=t>=site.ready;
+        if(!live||!group.visible) continue;
+        const {x,z}=group.position;
+        if(Math.hypot(player.x-x,player.z-z)>player.radius+PORT.pickup) continue;
+        const chest=type==='chest',gems=chest?PORT.chestGems:0;
+        const units=chest?PORT.chestUnits:1;
+        if(freeSpace()===0){warn(t);continue;}
+        const values=Array(units).fill(chest?PORT.chestValue:PORT.barrelValue);
+        load(values,x,z,t);
+        credit(0,gems);
+        site.ready=t+(chest?PORT.chestRespawn:PORT.crateRespawn);
+        group.visible=false;
+        fx.sound(chest?'coin':'pickup');
+        fx.event(chest?'chest':'barrel',1);
+      }
+      for(let i=crates.length-1;i>=0;i--){
+        const crate=crates[i],{x,z}=crate;
+        const close=Math.hypot(player.x-x,player.z-z);
+        const picked=live&&t>=crate.ready&&t<crate.expires&&close<player.radius+PORT.pickup&&freeSpace()>0;
+        if(picked||t>=crate.expires){
+          crates.splice(i,1);
+          release(crate);
+          if(picked){cargo.push(crate.value);fx.sound('pickup');fx.save();}
+          continue;
+        }
+        crate.mesh.visible=close<VIEW.visibleDistance;
+        if(!crate.mesh.visible) continue;
+        const y=waveHeight(x,z,t)+WORLD.bob*Math.sin(t+crate.angle);
+        crate.mesh.position.y=y+.33;
+        crate.mesh.rotation.set(.18*Math.sin(t+crate.angle),crate.angle+t*.38,.11*Math.cos(t));
+        if(t>=crate.glint){
+          crate.glint=t+PORT.sparkleStep;
+          vfx.emit('glint',x,y+.68,z);
+        }
+      }
+    },
+    render(camera,t){
+      for(const {mesh,label,x,z} of rings){
+        mesh.position.set(x,waveHeight(x,z,t)+.24,z);
+        mesh.material.opacity=.58+.28*Math.sin(t*3);
+        mesh.scale.setScalar(1+.035*Math.sin(t*2));
+        const p=screenPosition(camera,x,NAV.labelHeight,z);
+        label.hidden=!p;
+        if(p) label.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
+      }
+    }
+  };
+}
+
