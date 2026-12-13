@@ -1,0 +1,220 @@
+{
+ "panel_large": {
+  "left": 62,
+  "right": 62,
+  "top": 74,
+  "bottom": 60
+ },
+ "_size": {
+  "panel_large": [
+   900,
+   697
+  ],
+  "panel_small": [
+   360,
+   359
+  ],
+  "panel_close": [
+   96,
+   96
+  ],
+  "plaque_title": [
+   640,
+   149
+  ],
+  "ribbon_red": [
+   640,
+   183
+  ],
+  "tooltip_box": [
+   480,
+   208
+  ],
+  "tab_normal": [
+   300,
+   121
+  ],
+  "tab_selected": [
+   300,
+   122
+  ],
+  "btn_green_normal": [
+   300,
+   193
+  ],
+  "btn_green_pressed": [
+   300,
+   161
+  ],
+  "btn_blue_normal": [
+   300,
+   192
+  ],
+  "btn_blue_pressed": [
+   300,
+   161
+  ],
+  "btn_red_normal": [
+   300,
+   195
+  ],
+  "btn_red_pressed": [
+   300,
+   161
+  ],
+  "btn_play": [
+   640,
+   351
+  ],
+  "hud_gold": [
+   400,
+   166
+  ],
+  "hud_socket": [
+   400,
+   166
+  ],
+  "hpbar_frame": [
+   640,
+   120
+  ],
+  "icon_coins": [
+   160,
+   120
+  ],
+  "icon_gem": [
+   140,
+   159
+  ],
+  "chest_closed": [
+   180,
+   168
+  ],
+  "chest_open": [
+   180,
+   186
+  ],
+  "laurel": [
+   240,
+   236
+  ],
+  "btn_pause": [
+   160,
+   160
+  ],
+  "btn_upgrade": [
+   160,
+   160
+  ],
+  "btn_locked": [
+   160,
+   160
+  ],
+  "side_settings": [
+   200,
+   200
+  ],
+  "side_quests": [
+   200,
+   200
+  ],
+  "icon_star": [
+   120,
+   117
+  ],
+  "icon_star_empty": [
+   120,
+   116
+  ]
+ },
+ "panel_small": {
+  "left": 40,
+  "right": 40,
+  "top": 41,
+  "bottom": 36
+ },
+ "plaque_title": {
+  "left": 77,
+  "right": 77,
+  "top": 23,
+  "bottom": 23
+ },
+ "tooltip_box": {
+  "left": 38,
+  "right": 38,
+  "top": 26,
+  "bottom": 44
+ },
+ "tab_normal": {
+  "left": 38,
+  "right": 38,
+  "top": 15,
+  "bottom": 15
+ },
+ "tab_selected": {
+  "left": 38,
+  "right": 38,
+  "top": 15,
+  "bottom": 15
+ },
+ "btn_green_normal": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_green_pressed": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_blue_normal": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_blue_pressed": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_red_normal": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_red_pressed": {
+  "left": 29,
+  "right": 29,
+  "top": 24,
+  "bottom": 24
+ },
+ "btn_play": {
+  "left": 71,
+  "right": 71,
+  "top": 60,
+  "bottom": 50
+ },
+ "btn_pause": {
+  "left": 31,
+  "right": 31,
+  "top": 31,
+  "bottom": 31
+ },
+ "btn_upgrade": {
+  "left": 33,
+  "right": 33,
+  "top": 33,
+  "bottom": 33
+ },
+ "btn_locked": {
+  "left": 33,
+  "right": 33,
+  "top": 33,
+  "bottom": 33
+ }
+}

@@ -94,6 +94,7 @@ export const AUDIO = {
   pitchJitter:.065, floor:.001, beat:.185, lookahead:.19, interval:65,
   melody:[62,66,69,69,71,69,66,64,62,57,62,64,66,69,74,73,71,69,66,64,62,64,62,57],
   bass:[38,43,45,38], lowpass:1650, distance:45,
+  sampleMax:4, sampleGap:.045, sampleGain:{default:.8,cannon:.7,coin:.6,click:.5,cheer:.7},
   sounds:{
     cannon:[[42,.38,.36,'sine',.42],[260,.28,.43,'noise',.44]],
     hit:[[790,.16,.3,'noise',.41],[133,.095,.12,'triangle',.63]],

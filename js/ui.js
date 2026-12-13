@@ -34,7 +34,7 @@ function projected(el,camera,x,y,z){
   if(p) el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
 }
 function statChips(stats,next,index){
-  const change=(label,current,upgraded)=>`<span>${label} ${current}${current===upgraded?'':` → ${upgraded}`}</span>`;
+  const change=(label,current,upgraded)=>`<span><em>${label}</em><b>${current}</b>${current===upgraded?'':`<i>▸</i><b class="up">${upgraded}</b>`}</span>`;
   switch(index){
     case 0:return change('耐久',stats.hp,next.hp);
     case 1:return change('傷害',stats.damage,next.damage)+
@@ -67,7 +67,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   const cards=upgrades.map((name,index)=>{
     const card=document.createElement('article');
     card.className='upgrade-card';
-    card.innerHTML=`<span class="medallion">${spriteIcon(upgradeIcons[index])}</span><div class="upgrade-info"><strong></strong><div class="pips"></div><small></small></div><button class="gold-button" type="button">${spriteIcon('coin')}<span></span></button>`;
+    card.innerHTML=`<span class="medallion">${spriteIcon(upgradeIcons[index])}</span><div class="upgrade-info"><strong></strong><div class="pips"></div><small></small></div><button class="primary-button" type="button"><img class="icon" src="./assets/ui/icon_coins.webp" alt=""><span></span></button>`;
     const title=card.querySelector('strong'),pips=card.querySelector('.pips'),stats=card.querySelector('small'),button=card.querySelector('button');
     const levels=Array.from({length:PLAYER.maxLevel},()=>pips.appendChild(document.createElement('i')));
     button.addEventListener('click',()=>{
@@ -168,12 +168,13 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     chestBounce=chest.animate([{scale:1},{scale:1.45,rotate:'-12deg'},{scale:1}],{duration:FLOW.rewardFlight*1000});
     const from=chest.getBoundingClientRect();
     if(!from.width) return;
-    for(const [amount,id,type] of [[rewardGold,'gold-wallet','coin'],[rewardGems,'gem-wallet','gem']]){
+    for(const [amount,id,asset] of [[rewardGold,'gold-wallet','icon_coins'],[rewardGems,'gem-wallet','icon_gem']]){
       if(!amount) continue;
       const to=get(id).getBoundingClientRect();
-      const token=document.createElement('span');
+      const token=document.createElement('img');
       token.className='reward-token';
-      token.innerHTML=spriteIcon(type);
+      token.src=`./assets/ui/${asset}.webp`;
+      token.alt='';
       token.style.left=`${from.left+from.width/2}px`;
       token.style.top=`${from.top+from.height/2}px`;
       document.body.append(token);

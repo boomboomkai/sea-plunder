@@ -2,6 +2,7 @@ import { AUDIO as A } from './config.js';
 
 export function createAudio(settings) {
   let ctx,master,sfx,music,noise,voices=0,beat=0,next=0,timer,hidden=document.hidden;
+  const samples={},playing={},lastAt={};
   const limit=Math.round(A.voices*.75);
 
   function sync(){
@@ -98,16 +99,39 @@ export function createAudio(settings) {
     ocean.connect(low).connect(surf).connect(sfx);
     ocean.start();
     lfo.start();
+    for(const name of Object.keys(A.sounds)) loadSample(name);
     sync();
     ctx.resume().catch(()=>{});
     timer=setInterval(shanty,A.interval);
     window.addEventListener('pagehide',event=>{if(!event.persisted) clearInterval(timer);});
   }
 
+  // Recorded clips in assets/sfx/<name>.mp3; any that fail to load keep the synth version.
+  function loadSample(name){
+    fetch(`assets/sfx/${name}.mp3`).then(r=>r.ok?r.arrayBuffer():Promise.reject())
+      .then(data=>ctx.decodeAudioData(data)).then(buffer=>{samples[name]=buffer;}).catch(()=>{});
+  }
+
+  function sample(name,level,variation){
+    const at=ctx.currentTime;
+    if((playing[name]??0)>=A.sampleMax||at-(lastAt[name]??-1)<A.sampleGap) return;
+    if(voices>=limit) return;
+    lastAt[name]=at;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=samples[name];
+    source.playbackRate.value=variation;
+    gain.gain.value=level*(A.sampleGain[name]??A.sampleGain.default);
+    source.connect(gain).connect(sfx);
+    voices++;playing[name]=(playing[name]??0)+1;
+    source.onended=()=>{voices--;playing[name]--;source.disconnect();gain.disconnect();};
+    source.start(at);
+  }
+
   function play(name,distance=0,impact=1){
     if(hidden||!ctx||ctx.state!=='running'||!settings.sfxOn||settings.muted) return;
     const level=impact/(1+(distance/A.distance)**2);
     const variation=1+(Math.random()*2-1)*A.pitchJitter;
+    if(samples[name]) return sample(name,level,variation);
     for(const [hz,duration,volume,type,slide=1,offset=0] of A.sounds[name]??[]){
       voice(hz*variation,duration,volume*level,type,slide,ctx.currentTime+offset,sfx);
     }
