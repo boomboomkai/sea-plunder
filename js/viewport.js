@@ -8,12 +8,34 @@ export function measureViewport() {
   viewport.height = surface.clientHeight;
 }
 
+// When the phone is turned upright the game is drawn turned a quarter, matching
+// whichever landscape side the player last held, so the picture does not move.
+let turn = 'cw';
+function landscapeAngle() {
+  const a = screen.orientation?.angle ?? window.orientation;
+  return typeof a === 'number' ? ((a % 360) + 360) % 360 : null;
+}
+function trackTurn() {
+  if (!portrait.matches) {
+    const a = landscapeAngle();
+    if (a === 90) turn = 'cw';
+    else if (a === 270) turn = 'ccw';
+  }
+  if (turn === 'ccw') document.documentElement.dataset.turn = 'ccw';
+  else delete document.documentElement.dataset.turn;
+}
+trackTurn();
+screen.orientation?.addEventListener?.('change', trackTurn);
+window.addEventListener('orientationchange', trackTurn);
+portrait.addEventListener?.('change', trackTurn);
+
 export function toGamePoint(clientX, clientY) {
-  const { left, right, top } = surface.getBoundingClientRect();
-  // A clockwise turn puts the logical origin at the physical top-right.
-  return portrait.matches
-    ? { x: clientY - top, y: right - clientX }
-    : { x: clientX - left, y: clientY - top };
+  const { left, right, top, bottom } = surface.getBoundingClientRect();
+  if (!portrait.matches) return { x: clientX - left, y: clientY - top };
+  // Clockwise: logical origin at the physical top-right. Counter-clockwise: bottom-left.
+  return turn === 'ccw'
+    ? { x: bottom - clientY, y: clientX - left }
+    : { x: clientY - top, y: right - clientX };
 }
 
 export function enableLandscapeFullscreen() {

@@ -94,6 +94,17 @@
       --layout-height: 100dvw;
     }
   }
+  /* Phone was last held landscape the other way round: turn counter-clockwise so the picture stays put */
+  html[data-turn=ccw] #game-surface {
+    inset: 100vh auto auto 0;
+    top: 100dvh;
+    left: 0;
+    transform: rotate(-90deg);
+    --safe-top: calc(env(safe-area-inset-left) + var(--edge));
+    --safe-right: calc(env(safe-area-inset-top) + var(--edge));
+    --safe-bottom: calc(env(safe-area-inset-right) + var(--edge));
+    --safe-left: calc(env(safe-area-inset-bottom) + var(--edge));
+  }
 }
 
 @supports (font-size: calc(1px * (1vw / 1px))) {
