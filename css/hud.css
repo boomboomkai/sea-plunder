@@ -1263,3 +1263,7 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 #game-surface:has(#event-hud > :not([hidden])) .boss-label {
   --boss-top: calc(var(--location-top) + 154px * var(--ui-scale));
 }
+
+/* Quest dock (quest + HP + cargo) on the bottom-left; endless card swaps to the bottom-right */
+.quest-dock { left: var(--safe-left); right: auto; }
+#endless-card { left: auto; right: var(--safe-right); }
