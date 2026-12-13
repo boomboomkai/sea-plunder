@@ -1267,3 +1267,12 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 /* Quest dock (quest + HP + cargo) on the bottom-left; endless card swaps to the bottom-right */
 .quest-dock { left: var(--safe-left); right: auto; }
 #endless-card { left: auto; right: var(--safe-right); }
+
+/* HP + cargo on the bottom-right (quest stays bottom-left); endless card sits above them */
+.quest-dock .vital {
+  position: fixed;
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  width: var(--quest-width);
+}
+#endless-card { bottom: calc(var(--safe-bottom) + 64px * var(--ui-scale)); }
