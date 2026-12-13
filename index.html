@@ -7,7 +7,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#087fa7">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%230e465a%27/%3E%3Cpath d=%27M16 10v17M11 14h10M6 19c0 5 5 8 10 8s10-3 10-8M4 20l2-3 3 2m19 1-2-3-3 2%27 fill=%27none%27 stroke=%27%23ffda76%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3Ccircle cx=%2716%27 cy=%277%27 r=%273%27 fill=%27none%27 stroke=%27%23ffda76%27 stroke-width=%272%27/%3E%3C/svg%3E">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BoomBoom STUDIO">
+  <meta property="og:title" content="怒海掠奪者 Sea Plunder">
+  <meta property="og:description" content="駕駛海盜船探索三片海域，自動砲擊、登船掠奪、回港卸貨並升級船艦。">
+  <meta property="og:url" content="https://boomboomkai.github.io/sea-plunder/">
+  <meta property="og:image" content="https://boomboomkai.github.io/sea-plunder/assets/og_image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://boomboomkai.github.io/sea-plunder/assets/og_image.jpg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./css/hud.css">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
@@ -30,6 +43,7 @@
   <link rel="preload" as="image" href="./assets/ui/laurel.webp">
   <link rel="preload" as="image" href="./assets/ui/panel_close.webp">
   <link rel="preload" as="image" href="./assets/ui/panel_clean.webp">
+  <link rel="preload" as="image" href="./assets/ui/logo_emblem.webp">
   <link rel="preload" as="image" href="./assets/ui/panel_small.webp">
   <link rel="preload" as="image" href="./assets/ui/plaque_title.webp">
   <link rel="preload" as="image" href="./assets/ui/ribbon_red.webp">
@@ -37,20 +51,25 @@
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
+  <main id="game">
+  <div id="game-surface">
+  <div id="game-content">
+  <canvas id="studio-splash" role="button" tabindex="0" aria-label="PRESS TO START"></canvas>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
-    <symbol id="sp-skull" viewBox="0 0 24 24"><path d="M5 10a7 7 0 1 1 14 0c0 3-2 4-3 5v4H8v-4c-2-1-3-2-3-5Z" fill="currentColor"/><path d="M8 10h2m4 0h2m-4 4v1m-1 2v2m2-2v2" fill="none" stroke="var(--skull-cut,#3b2414)" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="sp-skull" viewBox="0 0 24 24"><image href="./assets/icons/icon_skull.webp" width="24" height="24"/></symbol>
     <symbol id="sp-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#b07a1c" stroke="#663a17"/><circle cx="12" cy="11" r="8.5" fill="#f2c14e" stroke="#fff1b8"/><use href="#sp-skull" x="4" y="3" width="16" height="16" color="#9d541b" style="--skull-cut:#f2c14e"/></symbol>
     <symbol id="sp-gem" viewBox="0 0 24 24"><path d="m6 3 12 0 5 7-11 12L1 10Z" fill="#a65cf0" stroke="#43245d" stroke-width="1.5"/><path d="m6 3 2 7h8l2-7-6 4Z" fill="#f5d5ff"/><path d="M1 10h7l4 12-11-12m15 0h7L12 22Z" fill="#713ab1"/><path d="M2 10h20M8 10l4 11 4-11" fill="none" stroke="#ecc1ff"/></symbol>
-    <symbol id="sp-crate" viewBox="0 0 24 24"><path d="M2 5h20v15H2Z" fill="#9c592e" stroke="#4f2818" stroke-width="2"/><path d="M4 7h16v11H4Zm1 10L19 8M3 12h18" fill="none" stroke="#e2a35c" stroke-width="2"/></symbol>
-    <symbol id="sp-anchor" viewBox="0 0 24 24"><path d="M12 7v14M7 10h10M3 14c0 5 4 7 9 7s9-2 9-7M2 16l1-3 3 1m16 2-1-3-3 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-    <symbol id="sp-flag" viewBox="0 0 24 24"><path d="M5 22V3l6-1 6 3 4-1v11l-4 1-6-3-6 1" fill="#d8423a" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="sp-crate" viewBox="0 0 24 24"><image href="./assets/icons/icon_cargo.webp" width="24" height="24"/></symbol>
+    <symbol id="sp-anchor" viewBox="0 0 24 24"><image href="./assets/icons/icon_anchor.webp" width="24" height="24"/></symbol>
+    <symbol id="sp-hammer" viewBox="0 0 24 24"><image href="./assets/icons/icon_hammer.webp" width="24" height="24"/></symbol>
+    <symbol id="sp-flag" viewBox="0 0 24 24"><image href="./assets/icons/icon_flag.webp" width="24" height="24"/></symbol>
     <symbol id="sp-helm" viewBox="0 0 24 24"><path d="M12 1v22M1 12h22M4.2 4.2l15.6 15.6m0-15.6L4.2 19.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="8" fill="none" stroke="#633919" stroke-width="3"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></symbol>
     <symbol id="sp-needle" viewBox="0 0 24 24"><path d="M1 3 23 12 1 21l5-9Z" fill="currentColor" stroke="#3b2414" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 12h14L3 5Z" fill="#fff" opacity=".55"/></symbol>
     <symbol id="sp-point" viewBox="0 0 24 24"><path d="M12 21 3 11h5V3h8v8h5Z" fill="currentColor" stroke="#3b2414" stroke-width="1.5" stroke-linejoin="round"/></symbol>
     <symbol id="sp-emblem" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="#0d3b52" stroke="#b07a1c" stroke-width=".8"/><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff1b8" stroke-width=".45" stroke-dasharray=".45 .7"/><path d="M4 17 16 4l3-2-1 4L6 19l1 1-1 1-2-2-2 2-1-1 2-2-1-1 1-1Zm16 0L8 4 5 2l1 4 12 13-1 1 1 1 2-2 2 2 1-1-2-2 1-1-1-1Z" fill="#f2c14e" stroke="#482916" stroke-width=".6"/><use href="#sp-skull" x="5" y="4" width="14" height="14" color="#fff1b8"/></symbol>
-    <symbol id="sp-hull" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6Z" fill="#fff1b8" stroke="#643718" stroke-width="1.8"/><path d="m8 12 3 3 5-6" fill="none" stroke="#875222" stroke-width="2"/></symbol>
-    <symbol id="sp-cannon" viewBox="0 0 24 24"><path d="M3 13 19 5l3 5-16 7Z" fill="#715039" stroke="#482918" stroke-width="1.5"/><path d="M7 16h11v4H7Z" fill="#9e5c34"/><circle cx="8" cy="19" r="3" fill="#f2c14e" stroke="#482918"/><circle cx="17" cy="19" r="3" fill="#f2c14e" stroke="#482918"/></symbol>
-    <symbol id="sp-sail" viewBox="0 0 24 24"><path d="M12 3v17M12 4 3 16h9m2-11 7 11h-7M2 19h20l-4 3H6Z" fill="#fff1b8" stroke="#643718" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="sp-hull" viewBox="0 0 24 24"><image href="./assets/icons/icon_hull.webp" width="24" height="24"/></symbol>
+    <symbol id="sp-cannon" viewBox="0 0 24 24"><image href="./assets/icons/icon_cannon.webp" width="24" height="24"/></symbol>
+    <symbol id="sp-sail" viewBox="0 0 24 24"><image href="./assets/icons/icon_sail.webp" width="24" height="24"/></symbol>
   </svg>
   <canvas id="sea" aria-label="怒海掠奪者航行畫面"></canvas>
   <div id="labels" aria-hidden="true"></div>
@@ -65,22 +84,45 @@
           <div class="cargo"><svg class="icon crate-icon" aria-hidden="true"><use href="#sp-crate"/></svg><b id="cargo-count"></b><div class="track"><span id="cargo-fill"></span></div></div>
         </div>
       </div>
+      <button id="daily-open" class="primary-button" type="button" aria-expanded="false" aria-controls="daily-panel">每日<i id="daily-dot" hidden></i></button>
       <div class="wallet">
         <div class="currency" id="gold-wallet"><output id="gold" aria-label="金幣"></output></div>
         <div class="currency" id="gem-wallet"><img class="icon wallet-icon" src="./assets/ui/icon_gem.webp" alt=""><output id="gems" aria-label="寶石"></output></div>
       </div>
     </header>
     <div class="location"><svg class="icon " aria-hidden="true"><use href="#sp-flag"/></svg><span id="location"></span><span class="sink-count" title="沉沒敵船"><svg class="icon " aria-hidden="true"><use href="#sp-skull"/></svg> <output id="sink-count" aria-label="沉沒敵船">0</output></span></div>
-    <section id="quest" aria-label="目前任務">
-      <div class="quest-body"><strong id="quest-title"></strong><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
-      <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
-    </section>
+    <div id="top-notices">
+      <section id="quest" aria-label="目前任務">
+        <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
+        <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
+      </section>
+      <section id="event-hud" aria-label="特殊事件">
+        <strong id="event-banner" role="status" hidden></strong>
+        <div id="event-boss" role="progressbar" aria-label="首領耐久" aria-valuemin="0" aria-valuemax="100" hidden>
+          <div class="event-nameplate"><b id="event-name"></b><i id="event-shield" role="img" aria-label="護盾啟用" title="護盾啟用" hidden></i></div>
+          <div class="event-gauge"><div class="event-track"><span id="event-trail" aria-hidden="true"></span><span id="event-fill"></span><i id="event-phase" aria-hidden="true" hidden></i></div></div>
+        </div>
+        <small id="event-slow" role="status" hidden>詛咒水域・航速降低</small>
+      </section>
+      <div id="achievement-toast" role="status" hidden><img alt=""><span></span></div>
+      <div id="message" role="status" hidden><svg class="icon " aria-hidden="true"><use href="#sp-anchor"/></svg><span></span></div>
+    </div>
+    <div id="event-flash" aria-hidden="true" hidden></div>
     <div id="nav-bounds" aria-hidden="true"></div>
     <div id="navigation" aria-hidden="true"></div>
     <div id="full-callout" class="world-label" hidden>貨艙已滿</div>
     <div id="stick" hidden><i></i><svg class="icon stick-wheel" aria-hidden="true"><use href="#sp-helm"/></svg></div>
     <div id="hint" hidden><svg class="icon " aria-hidden="true"><use href="#sp-point"/></svg><span></span></div>
-    <div id="message" role="status" hidden><svg class="icon " aria-hidden="true"><use href="#sp-anchor"/></svg><span></span></div>
+    <div id="tutorial-hand" aria-hidden="true" hidden><svg viewBox="0 0 40 46"><path d="M12 35 5 26c-2-4 1-6 4-4l5 5V7a4 4 0 0 1 8 0v13c2-3 6-2 7 1 3-2 7 0 7 4v7c0 5-4 8-5 11H17c-1-3-3-6-5-8Z"/></svg></div>
+    <div id="tutorial-pop" role="status" hidden>步驟完成！</div>
+    <aside id="daily-panel" class="retention-panel" aria-labelledby="daily-title" hidden>
+      <div class="panel-head"><h2 id="daily-title">每日獎勵</h2><button id="daily-close" class="close-button" type="button" aria-label="關閉每日獎勵"></button></div>
+      <div id="daily-list"></div>
+    </aside>
+    <aside id="endless-card" class="port-card" hidden>
+      <div><strong>無盡海域</strong><small id="endless-status"></small></div>
+      <button id="endless-action" class="primary-button" type="button">出航</button>
+    </aside>
     <div id="evolution" role="status" hidden>船艦進化！</div>
     <aside id="gate-card" class="port-card" hidden>
       <div><strong id="gate-name"></strong><small id="gate-cost"></small></div>
@@ -94,7 +136,7 @@
     <output id="fps" hidden></output>
   </div>
   <section id="title-screen" class="screen title-screen" aria-label="標題畫面">
-    <div class="title-content"><div class="title-lockup"><svg class="icon title-emblem" aria-hidden="true"><use href="#sp-emblem"/></svg><h1 data-title="怒海掠奪者"><span>怒海掠奪者</span></h1><div class="ribbon title-ribbon" lang="en"><span>SEA PLUNDER</span></div></div>
+    <div class="title-content"><div class="title-lockup"><img class="title-emblem" src="./assets/ui/logo_emblem.webp" alt="" aria-hidden="true"><h1 data-title="怒海掠奪者"><span>怒海掠奪者</span></h1><div class="ribbon title-ribbon" lang="en"><span>SEA PLUNDER</span></div></div>
       <div class="title-actions">
         <button id="start" class="primary-button" type="button">開始航行</button>
         <button id="new-adventure" type="button" hidden>新的冒險</button>
@@ -102,11 +144,19 @@
       <small>怒海掠奪者製作團隊</small>
     </div>
   </section>
-  <dialog id="menu" class="panel" aria-labelledby="menu-title">
+  </div>
+  <div id="menu-backdrop" aria-hidden="true"></div>
+  <dialog id="menu" class="panel" aria-modal="true" aria-labelledby="menu-title">
     <div class="panel-sheet">
       <div class="panel-head ribbon"><h2 id="menu-title"></h2><button id="close-menu" class="close-button" type="button" aria-label="關閉"></button></div>
       <div id="pause-content" class="menu-content" hidden>
         <button id="resume" class="primary-button" type="button">繼續航行</button>
+        <button id="achievements-open" class="retention-tab" type="button">成就</button>
+        <button id="tutorial-skip" type="button">略過教學</button>
+        <label>畫質 <select id="quality"><option value="auto">自動</option><option value="high">高</option><option value="low">低</option></select></label>
+        <label>靈敏度 <input id="sensitivity" type="range"><output id="sensitivity-value"></output></label>
+        <button id="toggle-shake" class="lever" type="button"></button>
+        <button id="toggle-fps" class="lever" type="button"></button>
         <button id="toggle-sfx" class="lever" type="button"></button>
         <button id="toggle-music" class="lever" type="button"></button>
         <button id="toggle-mute" class="lever" type="button"></button>
@@ -115,6 +165,13 @@
         <label>音樂音量 <input id="music-volume" type="range" min="0" max="1" step="0.01"></label>
         <button id="help-open" type="button">操作說明</button>
         <button id="restart-open" class="danger-button" type="button">重新開始</button>
+      </div>
+      <div id="achievements-content" class="menu-content" hidden>
+        <p id="endless-best"></p>
+        <div id="achievement-grid" class="retention-grid"></div>
+        <h3 class="retention-heading">戰利品展示櫃</h3>
+        <div id="trophy-grid" class="retention-grid"></div>
+        <button id="achievements-back" type="button">返回</button>
       </div>
       <div id="upgrade-content" hidden><div id="upgrade-total"></div><div id="upgrade-list"></div></div>
       <div id="help-content" class="menu-content" hidden>
@@ -141,6 +198,8 @@
       </div>
     </div>
   </dialog>
+  </div>
+  </main>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

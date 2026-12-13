@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewport } from './viewport.js';
 import { FX as F, TAU } from './config.js';
 import { waveHeight } from './ocean.js';
 
@@ -14,14 +15,14 @@ export function spriteIcon(name,className=''){
 export function screenPosition(camera,x,y,z) {
   point.set(x,y,z).project(camera);
   if(point.z>1||point.z< -1||Math.abs(point.x)>1.15||Math.abs(point.y)>1.15) return null;
-  screen[0]=(point.x+1)*innerWidth/2;
-  screen[1]=(1-point.y)*innerHeight/2;
+  screen[0]=(point.x+1)*viewport.width/2;
+  screen[1]=(1-point.y)*viewport.height/2;
   return screen;
 }
 
 export function createVfx(scene,overlay) {
   const particles=Array.from({length:F.pool},()=>({life:0}));
-  const geometries={cloud:new THREE.IcosahedronGeometry(1,0),spark:new THREE.OctahedronGeometry(),wood:new THREE.BoxGeometry(.48,1.48,.37)};
+  const geometries={cloud:new THREE.IcosahedronGeometry(1,0),spark:new THREE.OctahedronGeometry(),wood:new THREE.BoxGeometry(.48,1.48,.37),coin:new THREE.CylinderGeometry(.68,.68,.22,10)};
   const batches={};
   for(const [name,geometry] of Object.entries(geometries)){
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial(),F.pool);
@@ -57,11 +58,12 @@ export function createVfx(scene,overlay) {
     overlay.append(el);
     return {el,text:el.lastElementChild,life:0};
   });
-  let cursor=0, numberCursor=0, trauma=0;
+  let cursor=0, numberCursor=0, trauma=0, density=1;
   return {
+    setDensity(value){density=value;},
     emit(key,x,y,z,guns=1){
       const spec=F.groups[key];
-      for(let i=0;i<Math.round(spec.count/guns);i++){
+      for(let i=0;i<Math.max(1,Math.round(spec.count*density/guns));i++){
         const p=particles[cursor++%particles.length];
         const a=Math.random()*TAU;
         const speed=spec.speed*(.35+Math.random()*.65);
@@ -77,9 +79,11 @@ export function createVfx(scene,overlay) {
     damage(ship,value,kind){
       const n=numbers[numberCursor++%numbers.length];
       Object.assign(n,{x:ship.x,y:ship.root.position.y+(ship.width??0)+.9,z:ship.z,life:F.damageLife});
-      n.text.textContent=`${kind==='loot'?'+':'−'}${Math.ceil(value)}`;
+      const amount=kind==='armored'?Number(value.toFixed(1)):Math.ceil(value);
+      n.text.textContent=`${kind==='loot'?'+':'−'}${amount}`;
       n.el.classList.toggle('loot',kind==='loot');
       n.el.classList.toggle('critical',kind==='critical');
+      n.el.classList.toggle('armored',kind==='armored');
       n.el.style.setProperty('--hit-scale',kind==='loot'?1:Math.min(1.45,1+Math.max(0,value-20)/100));
       n.el.classList.toggle('hurt',!!ship.isPlayer);
     },
@@ -165,6 +169,7 @@ export function createWake(scene,ship) {
   }
   let next=0;
   return {
+    dispose(){for(const {mesh,geo} of strips){scene.remove(mesh);geo.dispose();mesh.material.dispose();}},
     clear(){for(const s of strips){s.count=0;s.mesh.visible=false;}next=0;},
     update(t,near){
       const moving=Math.hypot(ship.vx,ship.vz)>F.wakeMinSpeed&&ship.deadAt===null&&!ship.disabled;

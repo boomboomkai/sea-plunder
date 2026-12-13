@@ -1,6 +1,7 @@
 import { UI } from './config.js';
+import { toGamePoint } from './viewport.js';
 
-export function createJoystick(canvas,stick,onSail) {
+export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
   const keys=new Set();
   const input={heading:0,throttle:0};
   const directions={
@@ -23,8 +24,9 @@ export function createJoystick(canvas,stick,onSail) {
     if(!enabled||pointer!==null||event.button!==0) return;
     pointer=event.pointerId;
     canvas.setPointerCapture(pointer);
-    ox=event.clientX;
-    oy=event.clientY;
+    const point=toGamePoint(event.clientX,event.clientY);
+    ox=point.x;
+    oy=point.y;
     stick.style.left=`${ox}px`;
     stick.style.top=`${oy}px`;
     stick.firstElementChild.style.transform='';
@@ -32,8 +34,9 @@ export function createJoystick(canvas,stick,onSail) {
   });
   canvas.addEventListener('pointermove',event=>{
     if(event.pointerId!==pointer) return;
-    const x=event.clientX-ox,y=event.clientY-oy;
-    const norm=Math.max(UI.stick,Math.hypot(x,y));
+    const point=toGamePoint(event.clientX,event.clientY);
+    const x=point.x-ox,y=point.y-oy;
+    const norm=Math.max(UI.stick/sensitivity(),Math.hypot(x,y));
     dx=x/norm;
     dy=y/norm;
     if(Math.hypot(dx,dy)>UI.deadzone) onSail();

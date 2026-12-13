@@ -1,0 +1,36 @@
+export const game = document.getElementById('game');
+export const surface = document.getElementById('game-surface');
+export const viewport = { width: 0, height: 0 };
+const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+
+export function measureViewport() {
+  viewport.width = surface.clientWidth;
+  viewport.height = surface.clientHeight;
+}
+
+export function toGamePoint(clientX, clientY) {
+  const { left, right, top } = surface.getBoundingClientRect();
+  // A clockwise turn puts the logical origin at the physical top-right.
+  return portrait.matches
+    ? { x: clientY - top, y: right - clientX }
+    : { x: clientX - left, y: clientY - top };
+}
+
+export function enableLandscapeFullscreen() {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+
+  async function enter(event) {
+    if (!event.isTrusted || event.repeat || event.isComposing) return;
+    window.removeEventListener('pointerdown', enter, true);
+    window.removeEventListener('keydown', enter, true);
+    try {
+      if (!document.fullscreenElement) await game.requestFullscreen?.();
+    } catch {}
+    try {
+      await screen.orientation?.lock?.('landscape');
+    } catch {}
+  }
+
+  window.addEventListener('pointerdown', enter, { capture: true, passive: true });
+  window.addEventListener('keydown', enter, { capture: true });
+}

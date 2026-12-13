@@ -12,6 +12,7 @@ export function createOcean(scene, circles) {
   geometry.rotateX(-Math.PI / 2);
   const uniforms = {
     seaTime: { value: 0 },
+    seaStorm: { value: new THREE.Vector4() },
     coastlines: { value: circles.map(({x,z,r}) => new THREE.Vector3(x,z,r)) },
     deep: { value: new THREE.Color(W.deep) },
     blue: { value: new THREE.Color(W.blue) },
@@ -23,16 +24,21 @@ export function createOcean(scene, circles) {
   const material = new THREE.MeshStandardMaterial({ flatShading:true, roughness:.79 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `uniform float seaTime; varying vec2 seaPoint; varying float seaHeight;
+    shader.vertexShader = `uniform float seaTime; uniform vec4 seaStorm; varying vec2 seaPoint; varying float seaHeight;
       float swell(vec2 p) { return ${wave}; }
 ` + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       seaPoint = (modelMatrix * vec4(position, 1.0)).xz;
       seaHeight = swell(seaPoint);
+      if(seaStorm.w == 1.0) {
+        float r = length(seaPoint-seaStorm.xy) / seaStorm.z;
+        float throat = 1.0-smoothstep(0.0,0.32,r);
+        seaHeight = seaHeight*(1.0-0.76*throat)-9.0*throat;
+      }
       transformed.y += seaHeight;
     `);
-    shader.fragmentShader = `uniform float seaTime; uniform vec3 coastlines[${circles.length}];
+    shader.fragmentShader = `uniform float seaTime; uniform vec4 seaStorm; uniform vec3 coastlines[${circles.length}];
       uniform vec3 deep, blue, shallow, foamColor; uniform vec4 coastTuning;
       varying vec2 seaPoint; varying float seaHeight;
 ` + shader.fragmentShader;
@@ -51,6 +57,26 @@ export function createOcean(scene, circles) {
       base = mix(base,shallow,1.0-smoothstep(-1.0,coastTuning.x,shore));
       float glint = smoothstep(0.94,1.0,sin(dot(seaPoint,vec2(1.15,0.7))+seaTime)*sin(dot(seaPoint,vec2(0.39,-1.33))));
       diffuseColor.rgb = mix(base,foamColor,max(foam,glint*${W.glint.toFixed(2)}));
+      if(seaStorm.w > 0.0) {
+        vec2 swirl = (seaPoint-seaStorm.xy)/seaStorm.z;
+        float r = length(swirl);
+        float area = 1.0-smoothstep(0.56,1.12,r);
+        if(seaStorm.w == 1.0 && r < 1.12) {
+          float a = atan(swirl.y,swirl.x+0.00001);
+          float turbulence = sin(19.0*r-4.0*a+seaTime*2.8)*0.52;
+          float coil = 5.0*a-18.0*log(r+0.28)-seaTime*2.2+turbulence;
+          float strand = smoothstep(0.79,0.995,cos(coil));
+          float streak = smoothstep(-0.55,0.32,sin(r*89.0+a*11.0+seaTime*5.0));
+          float whitewater = strand*(0.19+0.81*streak)*area*smoothstep(0.055,0.15,r);
+          float reflected = pow(0.5+0.5*cos(coil+0.6),3.0);
+          vec3 current = mix(vec3(0.003,0.022,0.054),vec3(0.018,0.25,0.33),
+            smoothstep(0.055,0.36,r)*(0.5+reflected*0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb,current,area);
+          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.84,0.98,1.0),whitewater);
+        } else if(seaStorm.w == 2.0) {
+          diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.45,0.5,0.68),area*0.68);
+        }
+      }
     `);
   };
   const mesh = new THREE.Mesh(geometry, material);
@@ -63,9 +89,11 @@ export function createOcean(scene, circles) {
       mesh.geometry=new THREE.PlaneGeometry(W.size,W.size,segments,segments);
       mesh.geometry.rotateX(-Math.PI/2);
     },
-    update(x,z,t) {
+    update(x,z,t,storm) {
       mesh.position.set(Math.round(x/W.snap)*W.snap,0,Math.round(z/W.snap)*W.snap);
       uniforms.seaTime.value = t;
+      if(storm) uniforms.seaStorm.value.set(storm.x,storm.z,storm.radius,storm.mode);
+      else uniforms.seaStorm.value.w=0;
     }
   };
 }

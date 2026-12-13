@@ -1,31 +1,38 @@
 import * as THREE from 'three';
-import { ENEMIES, GATES, QUESTS, ENDLESS, TAU, VIEW, WORLD } from './config.js';
+import { ENEMIES, GATES, QUESTS, ENDLESS, CHAPTERS, TAU, VIEW, WORLD } from './config.js';
 import { waveHeight } from './ocean.js';
 import { totalLevel } from './economy.js';
 
 export function createQuests(data,onReward) {
   const quest=data.quest;
-  function definition(){
-    return QUESTS[quest.index]??ENDLESS[(quest.index-QUESTS.length)%ENDLESS.length];
-  }
+  const definition=()=>QUESTS[quest.index]??ENDLESS[(quest.index-QUESTS.length)%ENDLESS.length];
+  const chapterAt=index=>CHAPTERS.find(([end])=>index<end);
   function snapshot(){
     const [title,key,goal,gold,gems]=definition();
-    if(key==='gate') return {index:quest.index,title,progress:Number(!!quest.progress),goal:1,key,gold,gems,target:goal-1};
-    return {index:quest.index,title,progress:Math.min(quest.progress,goal),goal,key,gold,gems};
+    const gateHint=key==='galleon'&&!data.unlocked[1];
+    const chapter=chapterAt(quest.index)?.[1]??'無盡委託';
+    return {index:quest.index,title,chapter,progress:key==='gate'?Number(quest.progress>=goal):Math.min(quest.progress,goal),
+      goal:key==='gate'?1:goal,key,gold,gems,target:gateHint?1:key==='gate'?goal-1:undefined,
+      hint:gateHint?'請先解鎖王冠深海':''};
   }
   function event(type,value=0) {
     for(let i=0;i<=QUESTS.length;i++){
       const [title,key,goal,gold,gems]=definition();
+      if(key==='galleon'&&!data.unlocked[1]) return;
       if(key==='total') quest.progress=totalLevel(data.levels);
       else if(key==='cannon') quest.progress=data.levels[1];
+      else if(key==='cargo') quest.progress=data.levels[2];
       else if(key==='gate') quest.progress=data.unlocked[goal-1]?goal:0;
-      else if(key==='boss') quest.progress=Number(data.bossDefeated);
-      else if(type===key) quest.progress=key==='batch'?Math.max(value,quest.progress):quest.progress+value;
+      else if(key==='twoStats'||key==='threeStats'){
+        quest.progress=data.levels.slice().sort((a,b)=>b-a)[key==='twoStats'?1:2];
+      } else if(type===key) quest.progress=key==='batch'?Math.max(value,quest.progress):quest.progress+value;
       if(quest.progress<goal) return;
+      const chapter=chapterAt(quest.index);
       quest.index++;
-      quest.progress=0;
+      quest.progress=quest.legacy?.[quest.index]??0;
+      if(quest.legacy) delete quest.legacy[quest.index];
       type=undefined;
-      onReward({title,gold,gems});
+      onReward({title,gold,gems,chapter:chapter?.[0]===quest.index?chapter[1]:null,victory:quest.index===QUESTS.length});
     }
   }
   return {event,snapshot};

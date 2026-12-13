@@ -31,8 +31,8 @@ export class Ship {
     }
     this.tier=tier;
     const [length,width]=S.tiers[tier];
-    this.length=length;
-    this.width=width;
+    this.length=length*(this.style.scale??1);
+    this.width=width*(this.style.scale??1);
     this.radius=length*.39*(this.style.scale??1);
     this.model=buildShip({tier,...this.style,guns:this.stats.guns});
     const materials=new Map();
@@ -43,9 +43,15 @@ export class Ship {
     }
     this.tintMaterials=[...materials.values()];
     for(const material of this.tintMaterials){
-      material.emissive.copy(hitTint);
-      material.emissiveIntensity=0;
+      material.emissive.set(this.style.ghost?.color??hitTint);
+      material.emissiveIntensity=this.style.ghost?.glow??0;
+      if(this.style.ghost){
+        material.transparent=true;
+        material.opacity=this.style.ghost.opacity;
+        material.depthWrite=false;
+      }
     }
+    this.model.scale.setScalar(this.style.scale??1);
     this.root.add(this.model);
   }
 
@@ -60,7 +66,7 @@ export class Ship {
     const throttle=(input.align?Math.max(0,Math.cos(angleDifference(input.heading,this.heading))):1)*input.throttle;
     const oldForward=this.vx*Math.sin(this.heading)+this.vz*Math.cos(this.heading);
     const drag=Math.exp(-S.coast*dt);
-    const push=(1-drag)*this.stats.speed*throttle*(input.boost??1);
+    const push=(1-drag)*this.stats.speed*throttle*(input.boost??1)*(this.speedFactor??1);
     this.vx=this.vx*drag+Math.sin(this.heading)*push;
     this.vz=this.vz*drag+Math.cos(this.heading)*push;
     this.x+=this.vx*dt;
@@ -81,8 +87,14 @@ export class Ship {
     const swellPitch=(waveHeight(this.x+noseX,this.z+noseZ,t)-y)/(this.length*.37);
     this.model.rotation.set(this.pitch-swellPitch+sinking*.55,0,this.roll+this.kick+Math.sin(t*2.4+this.x)*S.sway+sinking*.65);
     const tint=S.hitTintMax*Math.max(0,1-(t-this.flashAt)/S.hitFlash);
-    for(const material of this.tintMaterials) material.emissiveIntensity=tint;
+    for(const material of this.tintMaterials) material.emissiveIntensity=tint+(this.style.ghost?.glow??0);
     update(this.model,t);
+  }
+
+  dispose(){
+    this.scene.remove(this.root);
+    disposeShip(this.model);
+    for(const material of this.tintMaterials) material.dispose();
   }
 
   muzzle(side,localX,localZ) {
@@ -92,9 +104,10 @@ export class Ship {
 
   hit(damage,t) {
     if(this.deadAt!==null||this.disabled||damage<=0) return false;
-    const floor=this.isPlayer?0:Math.floor(this.stats.hp*ENEMIES.cripple);
+    const floor=this.isPlayer||this.eventShip?0:Math.floor(this.stats.hp*ENEMIES.cripple);
     this.hp=Math.max(floor,this.hp-damage);
     this.lastDamageAt=t;
+    if(this.isPlayer) this.hitsTaken=(this.hitsTaken??0)+1;
     if(t-this.flashAt>=S.hitFlash+S.hitFlashGap) this.flashAt=t;
     if(this.hp===0){
       this.deadAt=t;

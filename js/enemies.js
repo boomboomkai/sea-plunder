@@ -23,7 +23,7 @@ function pickSpawn(zone,circles,ships) {
   return best;
 }
 
-function labelFor(overlay,level,loot) {
+export function labelFor(overlay,level,loot,showLoot=true) {
   const el=document.createElement('div');
   el.className='enemy';
   el.hidden=true;
@@ -35,7 +35,7 @@ function labelFor(overlay,level,loot) {
   number.textContent=level;
   badge.append(number);
   meta.append(badge);
-  for(const kind of ['coin',...(loot.gems?['gem']:[])]){
+  for(const kind of showLoot?['coin',...(loot.gems?['gem']:[])]:[]){
     meta.insertAdjacentHTML('beforeend',spriteIcon(kind,'enemy-loot'));
   }
   const health=document.createElement('div');
@@ -56,6 +56,7 @@ function boardingRing(scene,ship) {
   ring.visible=false;
   scene.add(ring);
   return {
+    dispose(){scene.remove(ring);geometry.dispose();ring.material.dispose();},
     update(t,visible) {
       ring.visible=visible;
       if(!visible) return;
@@ -106,21 +107,23 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
       for(let i=0;i<count;i++) spawn(type,zone);
     }
   }
-  function spawn(type,zone,boss=false) {
+  function spawn(type,zone,boss=false,wave=null) {
     const spec=E.types[boss?"galleon":type];
-    const level=boss?GATES.boss.level:randomInt(...spec.levels), delta=level-spec.levels[0];
+    const level=boss?GATES.boss.level:wave?spec.levels[1]:randomInt(...spec.levels), delta=level-spec.levels[0];
     const loot={gold:spec.gold*level,gems:randomInt(...spec.gems),cargo:spec.cargo};
-    const home=boss?GATES.boss:pickSpawn(zone,circles,ships);
+    const home=wave?.home??(boss?GATES.boss:pickSpawn(zone,circles,ships));
     const stats={
       hp:Math.round(spec.hp*spec.hpGrowth**delta*(boss?GATES.boss.hpScale:1)), damage:Math.round(spec.damage*spec.damageGrowth**delta),
       guns:spec.guns+(type==='sloop'&&level>=E.sloopGunLevel?1:0),
       cooldown:spec.cooldown,speed:spec.speed,turn:spec.turn
     };
+    if(wave){stats.hp=Math.round(stats.hp*wave.hp);stats.damage=Math.round(stats.damage*wave.damage);}
     const ship=new Ship(scene,{...home,heading:Math.random()*TAU,tier:spec.tier,stats,style:boss?{...spec,...GATES.boss}:spec});
+    if(wave) Object.assign(ship,{debug:true,eventShip:true,endless:true,endlessType:type});
     ship.zoneIndex=E.zones.indexOf(zone);
-    if(boss) ship.root.scale.setScalar(GATES.boss.scale);
     const ai={ship,zone,spec,home,loot,level,type,aggro:false,flame:0,nextWaypoint:0,side:1};
     ai.waypoint=chooseWaypoint(ship,ai,circles);
+    ship.armor=spec.armor??0;
     ai.label=labelFor(overlay,level,loot);
     if(boss){
       ai.label.el.classList.add('boss-label');
@@ -134,7 +137,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
     ship.onHit=t=>{
       if(type==='merchant') ship.fleeUntil=t+spec.fleeTime;
       else ai.aggro=true;
-      if(ship.hp<=stats.hp*E.cripple){
+      if(!wave&&ship.hp<=stats.hp*E.cripple){
         ship.disabled=true;
         ship.boardStart=t;
         ship.vx=ship.vz=0;
@@ -148,12 +151,23 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
   return {
     ships,brains,
     spawnBoss(){return spawn("boss",E.zones.at(-1),true);},
+    spawnWave(type,home,hp,damage){return spawn(type,E.zones.at(-1),false,{home,hp,damage});},
+    removeWave(ship){
+      const index=brains.findIndex(ai=>ai.ship===ship);
+      if(index<0) return;
+      const [ai]=brains.splice(index,1);
+      ships.splice(ships.indexOf(ship),1);
+      ai.label.el.remove();
+      ai.ring.dispose();
+      ship.wake?.dispose();
+      ship.dispose();
+    },
     step(t,dt) {
       const safe=inHarbor(player);
       for(const ai of brains){
         const {ship,spec,zone,type}=ai;
         if(ship.deadAt!==null){
-          if(type==="boss"||t-ship.deadAt<E.respawn) continue;
+          if(ship.endless||type==="boss"||t-ship.deadAt<E.respawn) continue;
           ai.home=pickSpawn(zone,circles,[player,...ships.filter(s=>s!==ship&&s.deadAt===null)]);
           ship.reset(ai.home.x,ai.home.z,Math.random()*TAU);
           ship.wake?.clear();
@@ -180,7 +194,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
           throttle=1;
           boost=spec.fleeBoost;
         } else {
-          if(spec.aggro&&!safe&&player.deadAt===null&&(ship.zoneIndex===0||unlocked[ship.zoneIndex-1])){
+          if(spec.aggro&&!safe&&player.deadAt===null&&(ship.debug||ship.zoneIndex===0||unlocked[ship.zoneIndex-1])){
             if(d<spec.aggro&&!ai.aggro){
               ai.aggro=true;
               ai.side=angleDifference(toward,ship.heading)>0?1:-1;
@@ -226,11 +240,11 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
         if((r-bound)*radial>0){ship.vx-=nx*radial;ship.vz-=nz*radial;}
       }
     },
-    render(t,camera) {
+    render(t,camera,endless=false) {
       for(const {ship,label,ring} of brains){
-        const d=distance(ship,player);
+        const d=endless&&!ship.endless?Infinity:distance(ship,player);
         ring.update(t,ship.disabled&&ship.deadAt===null&&d<VIEW.visibleDistance);
-        const p=d<E.labelRange&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height+.72,ship.z);
+        const p=d<E.labelRange&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height*(ship.style.scale??1)+.72,ship.z);
         label.el.hidden=!p;
         if(!p) continue;
         label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;

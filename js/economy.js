@@ -6,7 +6,10 @@ import { validLevel } from './save.js';
 
 export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
 export const totalLevel=levels=>levels.reduce((sum,lv)=>sum+lv-1,0);
-export const upgradeCost=(index,level)=>Math.round(P.baseCosts[index]*P.costGrowth**level);
+export const upgradeCost=(index,level)=>Math.round(P.baseCosts[index]*P.costGrowth**Math.min(level,P.costPivot)*P.lateCostGrowth**Math.max(0,level-P.costPivot));
+
+export const canAffordUpgrade=data=>data.levels.some((level,index)=>
+  level<P.maxLevel&&data.gold>=upgradeCost(index,level));
 
 export function playerStats([hull,cannon,hold,sail]) {
   let guns=P.guns;
@@ -28,6 +31,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const crates=[],free=[],deliveries=[];
   const cube=new THREE.BoxGeometry();
   const wood=new THREE.MeshStandardMaterial({color:0xa46036,flatShading:true});
+  const rareWood=new THREE.MeshStandardMaterial({color:0x783bb2,flatShading:true});
   const straps=new THREE.MeshStandardMaterial({color:0xffbf65,flatShading:true});
   const ringMat=new THREE.MeshBasicMaterial({color:0x85ffb5,side:THREE.DoubleSide,transparent:true,depthWrite:false});
   const yardMat=ringMat.clone();
@@ -64,11 +68,11 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   }
   timber(0,.35,-2.6,5.1,.42,.6);
   let nextUnload=0,fullAt=-Infinity,batch=0,unloading=false,wasInYard=false;
-  function piece() {
+  function piece(rare=false) {
     const reused=free.pop();
-    if(reused) return reused;
+    if(reused){reused.body.material=rare?rareWood:wood;return reused;}
     const mesh=new THREE.Group();
-    const body=new THREE.Mesh(cube,wood);
+    const body=new THREE.Mesh(cube,rare?rareWood:wood);
     body.scale.set(.82,.7,.77);
     mesh.add(body);
     for(const x of [-.28,.28]){
@@ -78,15 +82,15 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       mesh.add(band);
     }
     scene.add(mesh);
-    return {mesh};
+    return {mesh,body};
   }
   function release(crate) {
     crate.mesh.visible=false;
     free.push(crate);
   }
-  function drop(values,x,z,t,recovery=false) {
+  function drop(values,x,z,t,recovery=false,rare=false) {
     for(let i=0;i<values.length;i++){
-      const crate=piece();
+      const crate=piece(rare);
       const angle=i*TAU/Math.max(values.length,1)+t;
       const r=PORT.crateScatter*(.45+.55*(i%3)/2);
       Object.assign(crate,{x:x+Math.cos(angle)*r,z:z+Math.sin(angle)*r,value:values[i],recovery,ready:t+.8,expires:t+PORT.crateLife,glint:t+i*.15,angle});
@@ -95,11 +99,15 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       crates.push(crate);
     }
   }
-  function credit(gold=0,gems=0) {
+  function credit(gold=0,gems=0,trackGems=true,trackDaily=true) {
     data.gold+=gold;
     data.gems+=gems;
     data.stats.earned+=gold;
-    if(gold>0) fx.goldGained();
+    if(gold>0){
+      if(trackDaily) fx.stat('dailyGold',gold);
+      fx.goldGained();
+    }
+    if(gems>0&&trackGems) fx.event('gems',gems);
   }
   const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-deliveries.length);
   function load(values,x,z,t) {
@@ -126,7 +134,9 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     levels[index]++;
     setLevels(levels);
     fx.sound('upgrade');
-    fx.event();
+    fx.upgraded();
+    if(player.deadAt===null&&isNear(player.x,player.z,PORT.yard)) fx.event('upgrade',1);
+    else fx.event();
     return true;
   }
   function warn(t) {
@@ -154,6 +164,16 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     credit,drop,load,setLevels,upgrade,
     get pendingCargo(){return deliveries.map(crate=>crate.value);},
     get chestSites(){return floats;},
+    nearestPickup(t){
+      let nearest=null,range=Infinity;
+      function consider(point){
+        const d=Math.hypot(point.x-player.x,point.z-player.z);
+        if(d<range){range=d;nearest=point;}
+      }
+      for(const site of floats) if(t>=site.ready) consider(site.group.position);
+      for(const crate of crates) if(t>=crate.ready&&t<crate.expires) consider(crate);
+      return nearest;
+    },
     get recoveryCrates(){return crates.filter(crate=>crate.recovery);},
     onDeath(t){
       cargo.sort((a,b)=>b-a);
@@ -163,7 +183,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     },
     step(t,dt) {
       const live=player.deadAt===null;
-      const repair=inHarbor(player)?PORT.repair:t-player.lastDamageAt>=P.regenDelay?P.regenRate:0;
+      const repair=inHarbor(player)?PORT.repair:!player.noRegen&&t-player.lastDamageAt>=P.regenDelay?P.regenRate:0;
       if(live&&repair) player.hp=Math.min(player.stats.hp,player.hp+player.stats.hp*repair*dt);
       player.regenerating=live&&repair>0&&player.hp<player.stats.hp;
       const speed=Math.hypot(player.vx,player.vz);
@@ -191,6 +211,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         vfx.damage({x,z,root:{position:{y}}},crate.value,'loot');
         fx.sound('unload');
         if(!cargo.length) unloading=false;
+        fx.stat('unloadCrates');
         fx.event('unload',crate.value);
       }
       endBatch();
@@ -211,7 +232,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         site.ready=t+(chest?PORT.chestRespawn:PORT.crateRespawn);
         group.visible=false;
         fx.sound(chest?'coin':'pickup');
-        fx.event(chest?'chest':'barrel',1);
+        fx.event('pickup',1);
       }
       for(let i=crates.length-1;i>=0;i--){
         const crate=crates[i],{x,z}=crate;
@@ -220,7 +241,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         if(picked||t>=crate.expires){
           crates.splice(i,1);
           release(crate);
-          if(picked){cargo.push(crate.value);fx.sound('pickup');fx.save();}
+          if(picked){cargo.push(crate.value);fx.sound('pickup');fx.stat('pickup');fx.save();}
           continue;
         }
         crate.mesh.visible=close<VIEW.visibleDistance;

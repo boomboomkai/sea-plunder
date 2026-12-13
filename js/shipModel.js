@@ -76,6 +76,43 @@ function pennantMaterial() {
   return flagMaterial;
 }
 
+const trophyCloth=new Map();
+function heraldry(color,emblem,flag){
+  const key=[color,emblem,flag].join(':');
+  if(trophyCloth.has(key)) return trophyCloth.get(key);
+  const canvas=document.createElement('canvas');
+  canvas.width=128;canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  const hex=value=>'#'+value.toString(16).padStart(6,'0');
+  ctx.fillStyle=hex(color);
+  ctx.fillRect(0,0,128,96);
+  ctx.strokeStyle=hex(S.flagshipAccent);
+  ctx.lineWidth=4;
+  ctx.strokeRect(4,4,120,88);
+  if(emblem){
+    ctx.strokeStyle=ctx.fillStyle=hex(S.flagshipAccent);
+    ctx.lineWidth=5;
+    ctx.beginPath();ctx.moveTo(44,61);ctx.lineTo(84,73);ctx.moveTo(84,61);ctx.lineTo(44,73);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(64,43,19,16,0,0,Math.PI*2);ctx.fill();
+    ctx.fillRect(53,49,22,12);
+    ctx.fillStyle=hex(color);
+    for(const x of [57,71]){ctx.beginPath();ctx.arc(x,43,4,0,Math.PI*2);ctx.fill();}
+    ctx.fillRect(62,49,4,5);
+  }
+  if(flag){
+    ctx.fillStyle='#56ff9d';
+    ctx.beginPath();ctx.moveTo(28,70);ctx.quadraticCurveTo(17,54,48,40);
+    ctx.quadraticCurveTo(62,29,61,13);ctx.quadraticCurveTo(84,27,76,46);
+    ctx.quadraticCurveTo(92,43,95,32);ctx.quadraticCurveTo(117,73,70,81);
+    ctx.quadraticCurveTo(39,86,28,70);ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.MeshStandardMaterial({map,side:THREE.DoubleSide,roughness:.85});
+  trophyCloth.set(key,mat);
+  return mat;
+}
+
 function cloth(group,geometry,mat,x,y,z,width,height,flag,phase) {
   const mesh=part(group,geometry,mat,x,y,z,width,height,1);
   mesh.frustumCulled=false;
@@ -109,11 +146,13 @@ export function gunPosition(length,width,guns,index,side) {
   return [side*width*.65,z];
 }
 
-export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,trim,guns}) {
+export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,trim,guns,flag=false}) {
   const [length,width,masts,ports]=S.tiers[tier];
   guns??=ports;
-  trim??=tier===S.tiers.length-1?S.gold:S.trim;
-  const sail=sailColor??(tier===S.tiers.length-1?S.red:S.canvas);
+  trim??=tier>=S.tiers.length-2?S.gold:S.trim;
+  const flagship=tier===S.tiers.length-1;
+  const sail=sailColor??(flagship?S.flagshipSail:tier>=S.tiers.length-2?S.red:S.canvas);
+  const accent=flagship?S.flagshipAccent:sailAccent;
   const group=new THREE.Group(), parts=new THREE.Group();
   group.userData.cloth=[];
   const outline=hullOutline(length,width);
@@ -148,18 +187,18 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
     const h=width*(i===0?1.65:1.46);
     part(parts,mastGeo,material(trim),0,h*.53+.53,z,1,h,1);
     box(parts,trim,0,h*.91+.52,z,width*.96,.095,.095);
-    const primary=tier===S.tiers.length-1&&i===1?sailAccent:sail;
-    cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),material(primary,true),0,h*.66+.54,z+.08,width*.87,h*.49,false,i);
+    const primary=!flagship&&tier>=S.tiers.length-2&&i===1?accent:sail;
+    cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),flagship?heraldry(sail,i===1,false):material(primary,true),0,h*.66+.54,z+.08,width*.87,h*.49,false,i);
     if(masts>1) {
-      const top=primary===sailAccent?sail:sailAccent;
+      const top=primary===accent?sail:accent;
       box(parts,trim,0,h*1.08+.57,z,width*.62,.075,.08);
-      cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),material(top,true),0,h*.99+.57,z+.09,width*.56,h*.21,false,i+.5);
+      cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),flagship?heraldry(sail,false,false):material(top,true),0,h*.99+.57,z+.09,width*.56,h*.21,false,i+.5);
     }
     if(i===0) peak=h*(masts>1?1.08:1)+.62;
   }
   const flagZ=masts===1?length*.03:length*.31;
   part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
-  cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),pennantMaterial(),.47,peak+.38,flagZ,.94,.53,true,0);
+  cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(0x132b25,false,true):pennantMaterial(),.47,peak+.38,flagZ,.94,.53,true,0);
   staticBatches(group,parts);
   group.userData.height=peak+.6;
   return group;

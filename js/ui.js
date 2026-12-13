@@ -1,6 +1,8 @@
-import { ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL } from './config.js';
-import { playerStats, totalLevel, upgradeCost } from './economy.js';
+import { ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
+import { playerStats, totalLevel, upgradeCost, canAffordUpgrade } from './economy.js';
 import { screenPosition, spriteIcon } from './vfx.js';
+import { achievementProgress } from './retention.js';
+import { toGamePoint } from './viewport.js';
 
 const get=id=>document.getElementById(id);
 const coins=new Intl.NumberFormat('zh-TW');
@@ -16,17 +18,19 @@ const money=value=>{
   return `${compact.format(value/scale)}${suffix}`;
 };
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
-const titles={pause:'航行暫停',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',victory:'黑潮女王號已被擊沉！'};
+const titles={pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',victory:'傳說海盜王'};
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
-const tutorial=[
-  '按住海面拖曳，讓船艦出港',
-  '以側舷朝向商船，自動開火直到商船癱瘓',
-  '駛進金色圓圈，停留到登船完成',
-  '貨艙有貨時，回到卸貨圈並減速',
-  '點下方「升級」，強化船艦'
-];
+const tutorial=TUTORIAL_GUIDE.lines;
+const paintedIcon=(set,id)=>`<img class="retention-icon" src="./assets/${set}/icon_${id}.webp" alt="">`;
+const rewards=({gold,gems})=>[
+  gold?`${paintedIcon('ui','coins')}${coins.format(gold)} 金幣`:'',
+  gems?`${paintedIcon('ui','gem')}${coins.format(gems)} 寶石`:''
+].join(' ');
+const meter=(value,goal)=>`<progress value="${value}" max="${goal}" aria-label="進度"></progress><small>${coins.format(value)}／${coins.format(goal)}</small>`;
+const card=(item,unlocked,details)=>`<article class="retention-card ${unlocked?'':'locked'}">${paintedIcon('icons',item.icon)}
+  <strong>${item.title}</strong>${details}</article>`;
 
 function projected(el,camera,x,y,z){
   const p=screenPosition(camera,x,y,z);
@@ -47,9 +51,18 @@ function statChips(stats,next,index){
 
 export function createUI(data,player,quests,gates,actions,hadSave) {
   const menu=get('menu'),title=get('title-screen'),hud=get('game-hud'),start=get('start');
+  const content=get('game-content');
   const overlay=get('full-callout'),message=get('message'),hint=get('hint');
   const upgradeButton=get('upgrade-open'),goldWallet=get('gold-wallet');
   const gemWallet=get('gem-wallet');
+  const {retention,endless}=actions;
+  const dailyPanel=get('daily-panel'),dailyButton=get('daily-open'),dailyList=get('daily-list');
+  const endlessCard=get('endless-card'),endlessStatus=get('endless-status'),endlessAction=get('endless-action');
+  const achievementToast=get('achievement-toast'),pop=get('tutorial-pop');
+  const achievements=[];
+  let achievementUntil=0,popUntil=0,dragged=false,dailySignature='';
+  const sensitivity=get('sensitivity');
+  Object.assign(sensitivity,{min:SETTINGS.minSensitivity,max:SETTINGS.maxSensitivity,step:SETTINGS.sensitivityStep});
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const stick=get('stick'),hub=stick.firstElementChild,wheel=stick.lastElementChild;
   // Follow the hub displacement written by the input controller.
@@ -80,7 +93,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
   let shownGold=data.gold,shownGems=-1,shownHp=-1,shownCargo=-1,shownHpMax=-1,shownCargoMax=-1;
   let mode='title',noticeUntil=0,evolveUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
-  let tutorialStage=-1,focusBefore=null;
+  let focusBefore=null;
   start.textContent=hadSave?'繼續航行':'開始航行';
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
@@ -96,18 +109,79 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       stats.innerHTML=statChips(current,max?current:playerStats(nextLevels),i);
       const cost=upgradeCost(i,level);
       button.classList.toggle('maxed',max);
-      button.lastElementChild.textContent=max?'MAX':priceText(cost);
+      button.lastElementChild.textContent=max?'滿級':priceText(cost);
       button.disabled=max||data.gold<cost;
       button.setAttribute('aria-label',max?`${name}已滿級`:`花費 ${priceText(cost)} 金幣升級${name}`);
     });
   }
+
+  function showcase(){
+    get('endless-best').textContent='無盡海域最高紀錄　'+(data.stats.bestWave?'第 '+coins.format(data.stats.bestWave)+' 波':'尚無紀錄');
+    get('achievement-grid').innerHTML=ACHIEVEMENTS.map(item=>{
+      const unlocked=!!data.achievements[item.id];
+      const value=unlocked?item.goal:Math.min(item.goal,achievementProgress(data,item.stat));
+      return card(item,unlocked,(item.goal>1?meter(value,item.goal):'')+
+        '<small>'+(unlocked?'已解鎖':'未解鎖')+'</small><small class="retention-reward">'+rewards(item)+'</small>');
+    }).join('');
+    get('trophy-grid').innerHTML=TROPHIES.map(item=>{
+      const collected=item.id==='bounty'?data.bossDefeated:Object.hasOwn(data.eventClears,item.id);
+      return card(item,collected,'<small>'+(collected?'已收藏':'尚未收藏')+'</small>');
+    }).join('');
+  }
+  const claimButton=(id,label,enabled)=>`<button class="primary-button" type="button" data-claim="${id}" ${enabled?'':'disabled'}>${label}</button>`;
+  function refreshDaily(){
+    const {login,bonus,tasks}=retention.marks(),available=login||bonus||tasks;
+    get('daily-dot').hidden=!available;
+    const label=available?'每日，有獎勵可領取':'每日';
+    if(dailyButton.getAttribute('aria-label')!==label) dailyButton.setAttribute('aria-label',label);
+    if(dailyPanel.hidden) return;
+    const streak=retention.streak();
+    const signature=JSON.stringify([data.daily.day,streak,login,bonus,data.daily.bonus,
+      data.daily.tasks.map(task=>[task.id,task.claimed,retention.taskProgress(task)])]);
+    if(dailySignature===signature) return;
+    dailySignature=signature;
+    const focusId=document.activeElement?.dataset.claim;
+    dailyList.innerHTML=`<h3 class="retention-heading">七日登入獎勵</h3>
+      <div class="login-grid">${DAILY.login.map((reward,i)=>{
+        const day=i+1,claimed=!login&&day===streak,visited=day<streak;
+        return `<span class="${claimed||visited?'claimed':day===streak?'today':''}"><b>第 ${day} 天</b>${rewards(reward)}<small>${claimed?'已領取':visited?'已登入':day===streak?'今日':''}</small></span>`;
+      }).join('')}</div>${claimButton('login',login?'領取登入獎勵':'今日已領取',login)}
+      <h3 class="retention-heading">每日任務</h3>
+      ${data.daily.tasks.map(task=>{
+        const {title}=DAILY.pool.find(item=>item.id===task.id);
+        const value=retention.taskProgress(task);
+        return `<div class="daily-row"><div><strong>${title.replace('{n}',coins.format(task.goal))}</strong>
+          ${meter(value,task.goal)}<span class="retention-reward">${rewards(task)}</span></div>
+          ${claimButton(task.id,task.claimed?'已領取':'領取',!task.claimed&&value>=task.goal)}</div>`;
+      }).join('')}
+      <div class="daily-row"><div><img class="retention-icon" src="./assets/ui/chest_closed.webp" alt=""><strong>全數完成寶箱</strong>
+      <span class="retention-reward">${rewards(DAILY.bonus)}</span></div>
+      ${claimButton('bonus',data.daily.bonus?'已領取':'領取',bonus)}</div>`;
+    if(focusId){
+      const button=Array.from(dailyList.querySelectorAll('button')).find(el=>el.dataset.claim===focusId&&!el.disabled);
+      (button??get('daily-close')).focus({preventScroll:true});
+    }
+  }
+  function showDaily(open){
+    if(open) retention.rollDay();
+    const restoreFocus=dailyPanel.contains(document.activeElement);
+    dailyPanel.hidden=!open;
+    dailyButton.setAttribute('aria-expanded',String(open));
+    refreshDaily();
+    if(open) get('daily-close').focus();
+    else if(restoreFocus) dailyButton.focus();
+  }
   function settings(){
     const s=data.settings;
-    for(const [id,on,label] of [['toggle-sfx',s.sfxOn,'音效'],['toggle-music',s.musicOn,'音樂'],['toggle-mute',s.muted,'全域靜音']]){
+    for(const [id,on,label] of [['toggle-sfx',s.sfxOn,'音效'],['toggle-music',s.musicOn,'音樂'],['toggle-mute',s.muted,'全域靜音'],['toggle-shake',s.shake,'鏡頭震動'],['toggle-fps',s.showFps,'顯示幀數']]){
       const el=get(id);
       el.textContent=`${label} ${on?'開啟':'關閉'}`;
       el.setAttribute('aria-pressed',String(on));
     }
+    get('quality').value=s.quality;
+    sensitivity.value=s.sensitivity;
+    get('sensitivity-value').textContent=Math.round(s.sensitivity*100)+'％';
+    get('fps').hidden=!s.showFps;
     get('master-volume').value=s.master;
     get('sfx-volume').value=s.sfx;
     get('music-volume').value=s.music;
@@ -119,22 +193,29 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     for(const key of Object.keys(titles)) get(`${key}-content`).hidden=key!==next;
     get('close-menu').hidden=next==='victory';
     hint.hidden=true;
+    if(!dailyPanel.hidden) showDaily(false);
+    pop.hidden=true;
+    get('tutorial-hand').hidden=true;
     if(next==='upgrade'){
-      if(!data.upgradeHintSeen){
-        data.upgradeHintSeen=true;
-        if(data.tutorial===TUTORIAL.upgrade) data.tutorial=TUTORIAL.done;
-        actions.save();
-      }
+      if(!data.upgradeHintSeen){data.upgradeHintSeen=true;actions.save();}
       refreshUpgrade();
     }
-    if(next==='pause') settings();
-    if(!menu.open) menu.showModal();
+    if(next==='pause'){
+      get('tutorial-skip').hidden=data.tutorial===TUTORIAL.done;
+      settings();
+    }
+    if(next==='achievements') showcase();
+    if(!menu.open){
+      content.inert=true;
+      menu.show();
+    }
     actions.enabled(false);
   }
   function close(){
     if(mode==='title'||mode==='play') return;
     mode='play';
     menu.close();
+    content.inert=false;
     focusBefore?.blur();
     document.activeElement?.blur();
     actions.enabled(true);
@@ -143,6 +224,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(!title.hidden){
       mode='title';
       menu.close();
+      content.inert=false;
       newAdventure.focus();
     } else open('pause');
   }
@@ -153,6 +235,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     hud.hidden=false;
     actions.enabled(true);
     actions.start();
+    get('fps').hidden=!data.settings.showFps;
+    refreshDaily();
   }
   function victory(){
     const {time,boarded,earned,sunk}=data.stats,minutes=Math.floor(time/60),seconds=Math.floor(time%60);
@@ -166,19 +250,22 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     void chest.offsetWidth;
     chest.classList.add('chest-burst');
     chestBounce=chest.animate([{scale:1},{scale:1.45,rotate:'-12deg'},{scale:1}],{duration:FLOW.rewardFlight*1000});
-    const from=chest.getBoundingClientRect();
+    const chestRect=chest.getBoundingClientRect();
+    const from=chestRect.width?chestRect:get('event-name').getBoundingClientRect();
     if(!from.width) return;
+    const origin=toGamePoint(from.left+from.width/2,from.top+from.height/2);
     for(const [amount,id,asset] of [[rewardGold,'gold-wallet','icon_coins'],[rewardGems,'gem-wallet','icon_gem']]){
       if(!amount) continue;
       const to=get(id).getBoundingClientRect();
+      const target=toGamePoint(to.left+to.width/2,to.top+to.height/2);
       const token=document.createElement('img');
       token.className='reward-token';
       token.src=`./assets/ui/${asset}.webp`;
       token.alt='';
-      token.style.left=`${from.left+from.width/2}px`;
-      token.style.top=`${from.top+from.height/2}px`;
-      document.body.append(token);
-      const x=to.left+to.width/2-from.left-from.width/2,y=to.top+to.height/2-from.top-from.height/2;
+      token.style.left=`${origin.x}px`;
+      token.style.top=`${origin.y}px`;
+      content.append(token);
+      const x=target.x-origin.x,y=target.y-origin.y;
       token.animate([
         {transform:'translate(-50%,-50%) scale(1.25)'},
         {transform:`translate(${x*.35}px,${y*.35-28}px) scale(1.35)`},
@@ -186,18 +273,19 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       ],{duration:FLOW.rewardFlight*1000,easing:'ease-in-out'}).finished.then(()=>token.remove(),()=>token.remove());
     }
   }
-  function toast(text,t){
+  function toast(text,t,chapter=false){
+    message.classList.toggle('chapter-complete',chapter);
     message.lastElementChild.textContent=text;
     if(!message.hidden&&!reduceMotion.matches){
       message.getAnimations().forEach(animation=>animation.cancel());
-      message.animate([{transform:'translateY(-14px)',opacity:0},{transform:'translateY(0)',opacity:1}],{duration:220});
+      message.animate([{opacity:0},{opacity:1}],{duration:220});
     }
-    noticeUntil=t+FLOW.toast;
+    noticeUntil=t+(chapter?FLOW.chapterToast:FLOW.toast);
     message.hidden=false;
   }
   function soundSettings(key,value){
     data.settings[key]=value;
-    actions.settings();
+    actions.settings(key);
     settings();
   }
   start.addEventListener('click',skipTitle);
@@ -210,14 +298,26 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('gate-unlock').addEventListener('click',()=>gates.unlock());
   for(const id of ['resume','close-menu','victory-continue']) get(id).addEventListener('click',()=>{
     if(mode==='victory'){data.victorySeen=true;actions.save();}
-    if(mode==='help'||mode==='restart') back();
+    if(mode==='help'||mode==='restart'||mode==='achievements') back();
     else close();
   });
+  get('achievements-open').addEventListener('click',()=>open('achievements'));
+  get('achievements-back').addEventListener('click',back);
+  get('tutorial-skip').addEventListener('click',()=>{actions.skipTutorial();get('tutorial-skip').hidden=true;});
+  dailyButton.addEventListener('click',()=>showDaily(dailyPanel.hidden));
+  get('daily-close').addEventListener('click',()=>showDaily(false));
+  dailyList.addEventListener('click',event=>{
+    const id=event.target.closest('button')?.dataset.claim;
+    if(id&&retention.claim(id)) refreshDaily();
+  });
+  endlessAction.addEventListener('click',()=>endless.active?actions.leaveEndless():actions.startEndless());
+  get('quality').addEventListener('change',event=>soundSettings('quality',event.target.value));
+  sensitivity.addEventListener('input',event=>soundSettings('sensitivity',Number(event.target.value)));
   get('help-open').addEventListener('click',()=>open('help'));
   get('restart-open').addEventListener('click',()=>open('restart'));
   for(const id of ['restart-back','help-back']) get(id).addEventListener('click',back);
   get('restart-confirm').addEventListener('click',actions.restart);
-  for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted']]){
+  for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted'],['toggle-shake','shake'],['toggle-fps','showFps']]){
     get(id).addEventListener('click',()=>soundSettings(key,!data.settings[key]));
   }
   for(const key of ['master','sfx','music']){
@@ -225,18 +325,29 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   function escape(){
     if(mode==='victory'||mode==='title') return;
-    if(mode==='play') open('pause');
-    else if(mode==='help'||mode==='restart') back();
+    if(mode==='play'&&!dailyPanel.hidden) showDaily(false);
+    else if(mode==='play') open('pause');
+    else if(mode==='help'||mode==='restart'||mode==='achievements') back();
     else close();
   }
-  menu.addEventListener('cancel',event=>{event.preventDefault();escape();});
   window.addEventListener('keydown',event=>{
-    if(event.code==='Escape'&&!menu.open&&!event.repeat) escape();
+    if(event.code==='Escape'&&!event.repeat) escape();
   });
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
 
   return {
     skipTitle,victory,reward,toast,
+    sailed(){dragged=true;},
+    tutorialPop(t){
+      popUntil=t+TUTORIAL_GUIDE.completeTime;
+      pop.hidden=mode!=='play';
+      if(!pop.hidden&&!reduceMotion.matches){
+        pop.getAnimations().forEach(animation=>animation.cancel());
+        pop.animate([{scale:.7,opacity:0},{scale:1.15,opacity:1},{scale:1,opacity:1},{scale:1,opacity:0}],
+          {duration:TUTORIAL_GUIDE.completeTime*1000});
+      }
+    },
+    achievement(item){achievements.push(item);},
     goldGained(){
       if(reduceMotion.matches||coinBounce?.playState==='running') return;
       coinBounce=goldWallet.animate([{scale:1},{scale:UI.coinScale},{scale:1}],
@@ -245,6 +356,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get mode(){return mode;},
     evolution(t){
       evolveUntil=t+PORT.evolution;
+      get('evolution').textContent=player.tier===PLAYER.tierLevels.length?'傳說旗艦':'船艦進化！';
       get('evolution').hidden=false;
       if(!reduceMotion.matches) get('evolve-flash').animate([{opacity:.9},{opacity:0}],{duration:PORT.evolution*1000});
     },
@@ -253,16 +365,36 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     update(t,dt,camera,fps){
       if(mode!=='play') return;
       message.hidden=t>=noticeUntil;
-      if(data.tutorial!==tutorialStage) hint.hidden=true;
+      pop.hidden=t>=popUntil;
+      if(t>=achievementUntil){
+        const item=achievements.shift();
+        achievementToast.hidden=!item;
+        if(item){
+          achievementToast.firstElementChild.src='./assets/icons/icon_'+item.icon+'.webp';
+          achievementToast.lastElementChild.textContent='成就解鎖・'+item.title+' ＋'+item.gems+' 寶石';
+          achievementUntil=t+FLOW.toast;
+        }
+      }
       get('evolution').hidden=t>=evolveUntil;
       overlay.hidden=data.cargo.length<player.stats.cargo||player.deadAt!==null;
       if(!overlay.hidden) projected(overlay,camera,player.x,player.root.position.y+player.model.userData.height+.6,player.z);
       if(t<hudTime) return;
       hudTime=t+FLOW.hudStep;
+      retention.rollDay();
+      refreshDaily();
+      const run=endless.state(t);
+      endlessCard.hidden=!run&&!endless.available;
+      if(!endlessCard.hidden){
+        const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
+          `第 ${run.wave} 波・剩餘 ${run.remaining} 個敵人`):'迎戰接連來襲的敵船與海怪';
+        if(endlessStatus.textContent!==status) endlessStatus.textContent=status;
+        const action=run?'返回港灣':'出航';
+        if(endlessAction.textContent!==action) endlessAction.textContent=action;
+      }
       const maxHp=player.stats.hp,maxCargo=player.stats.cargo;
       get('hp-regen').hidden=!player.regenerating;
-      upgradeButton.classList.toggle('affordable',data.levels.some((level,index)=>
-        level<PLAYER.maxLevel&&data.gold>=upgradeCost(index,level)));
+      const affordable=canAffordUpgrade(data);
+      upgradeButton.classList.toggle('affordable',affordable);
       get('hp-fill').style.width=`${player.hp/maxHp*100}%`;
       if(shownHp!==Math.ceil(player.hp)||shownHpMax!==maxHp){
         shownHp=Math.ceil(player.hp);
@@ -299,8 +431,12 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       const location=get('location');
       if(location.textContent!==zoneNames[zone]) location.textContent=zoneNames[zone];
       const quest=quests.snapshot();
+      const questHint=get('quest-hint');
+      questHint.hidden=!quest.hint;
+      if(questHint.textContent!==quest.hint) questHint.textContent=quest.hint;
       if(quest.index!==lastQuest||quest.progress!==shownProgress){
         if(quest.index!==lastQuest){
+          get('quest-chapter').textContent=quest.chapter;
           get('quest-title').textContent=quest.title;
           chest.setAttribute('aria-label',`${quest.gold} 金幣、${quest.gems} 寶石`);
           chest.title=chest.getAttribute('aria-label');
@@ -324,11 +460,12 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
         get('gate-unlock').disabled=data.gold<price||data.gems<jewels;
       }
       yardCard.hidden=t>=yardUntil||gate||Math.hypot(player.x-PORT.yard[0],player.z-PORT.yard[1])>PORT.radius;
-      hint.hidden=data.tutorial>=tutorial.length||menu.open||player.deadAt!==null||!gateCard.hidden||!yardCard.hidden;
-      if(data.tutorial!==tutorialStage){
-        tutorialStage=data.tutorial;
-        hint.lastElementChild.textContent=tutorial[tutorialStage]??'';
-      }
+      hint.hidden=data.tutorial>=tutorial.length||menu.open||player.deadAt!==null||endless.active;
+      get('tutorial-hand').hidden=hint.hidden||data.tutorial!==TUTORIAL.sail||dragged;
+      const upgrading=data.tutorial===TUTORIAL.upgrade;
+      upgradeButton.classList.toggle('tutorial-target',!hint.hidden&&upgrading&&affordable);
+      const coach=upgrading&&!affordable?TUTORIAL_GUIDE.earnUpgrade:tutorial[data.tutorial]??'';
+      if(hint.lastElementChild.textContent!==coach) hint.lastElementChild.textContent=coach;
       if(!get('fps').hidden) get('fps').textContent=`${Math.round(fps)} 影格／秒`;
     }
   };

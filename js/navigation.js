@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { PORT, NAV, ENEMIES } from './config.js';
+import { PORT, NAV, ENEMIES, QUESTS } from './config.js';
 import { spriteIcon } from './vfx.js';
+import { viewport } from './viewport.js';
 
-export function createNavigation(layer,bounds,player,brains,quests,gates,economy,data) {
-  const markers=Array.from({length:NAV.hostiles+4},()=>{
+export function createNavigation(layer,bounds,player,brains,quests,gates,economy,data,monsters=[],eventSite=()=>null) {
+  const markers=Array.from({length:NAV.hostiles+6},()=>{
     const node=document.createElement('div'),arrow=document.createElement('i'),label=document.createElement('b');
     node.className='nav-marker';
     node.hidden=true;
@@ -16,7 +17,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     layer.append(node);
     return {node,arrow,label,x:0,z:0};
   });
-  const home={x:PORT.unload[0],z:PORT.unload[1]};
+  const home={x:PORT.unload[0],z:PORT.unload[1]},yard={x:PORT.yard[0],z:PORT.yard[1]};
   const point=new THREE.Vector3();
   const nearest=Array(NAV.hostiles).fill(null),distances=Array(NAV.hostiles).fill(Infinity);
   let tick=-Infinity,left,right,top,bottom;
@@ -31,8 +32,8 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     if(marker.node.hidden) return;
     point.set(target.x,NAV.labelHeight,target.z).applyMatrix4(camera.matrixWorldInverse);
     const denom=Math.max(Math.abs(point.z),camera.near);
-    const dx=point.x*camera.projectionMatrix.elements[0]/denom*innerWidth/2;
-    const dy=-point.y*camera.projectionMatrix.elements[5]/denom*innerHeight/2;
+    const dx=point.x*camera.projectionMatrix.elements[0]/denom*viewport.width/2;
+    const dy=-point.y*camera.projectionMatrix.elements[5]/denom*viewport.height/2;
     const cx=(left+right)/2,cy=(top+bottom)/2;
     const scale=Math.min((right-cx)/Math.max(Math.abs(dx),.001),(bottom-cy)/Math.max(Math.abs(dy),.001));
     let x=cx+dx*scale,y=cy+dy*scale;
@@ -43,7 +44,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       else x+=x>cx?-NAV.offset*2.2:NAV.offset*2.2;
     }
     if(marker.node.dataset.color!==color){
-      marker.label.firstElementChild.firstElementChild.setAttribute('href','#sp-'+{green:'anchor',red:'skull',gold:'coin'}[color]);
+      marker.label.firstElementChild.firstElementChild.setAttribute('href','#sp-'+{green:'anchor',red:'skull',gold:'coin',purple:'flag'}[color]);
     }
     marker.label.lastElementChild.textContent=`${showLabel?label+'・':''}${Math.round(distance(target))} 公尺`;
     const labelInset=Math.max(0,marker.node.offsetWidth/2-NAV.offset);
@@ -61,19 +62,19 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       layer.hidden=false;
       if(t<tick) return;
       tick=t+NAV.tick;
-      const area=bounds.getBoundingClientRect();
-      left=area.left+NAV.offset;
-      right=area.right-NAV.offset;
-      top=area.top+NAV.offset;
-      bottom=area.bottom-NAV.offset;
+      left=bounds.offsetLeft+NAV.offset;
+      right=bounds.offsetLeft+bounds.offsetWidth-NAV.offset;
+      top=bounds.offsetTop+NAV.offset;
+      bottom=bounds.offsetTop+bounds.offsetHeight-NAV.offset;
       const {key,target}=quests.snapshot();
       let boss=null,questTarget=null,questRange=Infinity,crippled=null,crippledRange=Infinity;
       const goHome=data.cargo.length>=player.stats.cargo*PORT.caution||key==='unload'||key==='batch';
       if(goHome) questTarget=home;
-      else if(key==='gate') questTarget=gates.nearest(target);
-      else if(key==='barrel'||key==='chest'){
+      else if(key==='upgrade') questTarget=yard;
+      else if(target!==undefined) questTarget=gates.nearest(target);
+      else if(key==='pickup'||key==='barrel'||key==='chest'){
         for(const site of economy.chestSites){
-          if(site.ready>t||(key==='chest')!==(site.type==='chest')) continue;
+          if(site.ready>t||(key!=='pickup'&&(key==='chest')!==(site.type==='chest'))) continue;
           const {position}=site.group,d=distance(position);
           if(d<questRange){questRange=d;questTarget=position;}
         }
@@ -85,7 +86,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
         if(ship.deadAt!==null) continue;
         const d=distance(ship),accessible=data.unlocked[1]||ai.zone.max<=(data.unlocked[0]?ENEMIES.zones[1].max:ENEMIES.zones[0].max);
         if(type==='boss'){boss=ship;continue;}
-        if(!goHome&&accessible&&type===key&&d<questRange){questRange=d;questTarget=ship;}
+        if(!goHome&&target===undefined&&accessible&&type===key&&d<questRange){questRange=d;questTarget=ship;}
         if(visible(camera,ship.x,ship.z)) continue;
         if(ship.disabled&&d<crippledRange&&accessible){crippledRange=d;crippled=ship;}
         if(!accessible||type==='merchant'||ship.disabled||d>NAV.range) continue;
@@ -97,12 +98,25 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
           break;
         }
       }
+      let monster=null,monsterRange=Infinity;
+      for(const actor of monsters){
+        if(actor.event) continue;
+        if(actor.deadAt!==null||(!actor.debug&&!data.unlocked[actor.zoneIndex-1])) continue;
+        const d=distance(actor);
+        if(!goHome&&(key==='monster:zone3'?actor.zoneIndex===2:key==='monster'&&(data.quest.index>=QUESTS.length||actor.type!=='behemoth'))&&d<questRange){
+          questRange=d;questTarget=actor;
+        }
+        if(d<NAV.range&&d<monsterRange&&!visible(camera,actor.x,actor.z)){monster=actor;monsterRange=d;}
+      }
       const recovery=economy.recoveryCrates.reduce((closest,crate)=>
         !closest||distance(crate)<distance(closest)?crate:closest,null);
+      const site=eventSite();
+      display(markers.at(-1),site,'purple',camera,site?.name??'',true);
       display(markers[0],boss,'red',camera,'黑潮女王號',true);
       display(markers[1],recovery,'gold',camera,'散落貨物',true);
       display(markers[2],questTarget,'green',camera,goHome?'返回卸貨':'任務目標');
       display(markers[3],crippled===questTarget?null:crippled,'gold',camera,'登船目標');
+      display(markers[nearest.length+4],monster===questTarget?null:monster,'red',camera,monster?.spec.name??'',true);
       for(let i=0;i<nearest.length;i++) display(markers[i+4],nearest[i]===questTarget?null:nearest[i],'red',camera,'敵船');
     }
   };
