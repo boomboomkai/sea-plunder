@@ -139,7 +139,10 @@
     <div class="title-content"><div class="title-lockup"><img class="title-emblem" src="./assets/ui/logo_emblem.webp" alt="" aria-hidden="true"><h1 data-title="怒海掠奪者"><span>怒海掠奪者</span></h1><div class="ribbon title-ribbon" lang="en"><span>SEA PLUNDER</span></div></div>
       <div class="title-actions">
         <button id="start" class="primary-button" type="button">開始航行</button>
+        <div class="title-secondary">
         <button id="new-adventure" type="button" hidden>新的冒險</button>
+        <button id="install-open" class="install-button" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 3v13h10V5Zm4 14.5h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>全螢幕教學</button>
+        </div>
       </div>
       <small>怒海掠奪者製作團隊</small>
     </div>
@@ -164,6 +167,7 @@
         <label>音效音量 <input id="sfx-volume" type="range" min="0" max="1" step="0.01"></label>
         <label>音樂音量 <input id="music-volume" type="range" min="0" max="1" step="0.01"></label>
         <button id="help-open" type="button">操作說明</button>
+        <button id="install-open-pause" type="button">全螢幕教學</button>
         <button id="restart-open" class="danger-button" type="button">重新開始</button>
       </div>
       <div id="achievements-content" class="menu-content" hidden>
@@ -184,6 +188,29 @@
         <p><strong>死亡懲罰</strong>　沉船後會在港灣重生，失去一半貨物。散落的貨物可駛回拾取。</p>
         <p><strong>港灣修復</strong>　駛入安全的港灣，船體耐久會自動恢復。</p>
         <button id="help-back" type="button">返回</button>
+      </div>
+      <div id="install-content" class="menu-content" hidden>
+        <p id="install-standalone" class="install-ok" hidden>✔ 你已經是從主畫面開啟，正在全螢幕遊玩！</p>
+        <p class="install-lead">把遊戲加入手機主畫面，之後從圖示開啟就能<strong>全螢幕</strong>遊玩，不會被網址列擋住。</p>
+        <div class="install-tabs" role="tablist">
+          <button id="install-tab-ios" role="tab" type="button" aria-selected="true">iPhone／iPad</button>
+          <button id="install-tab-android" role="tab" type="button" aria-selected="false">Android</button>
+        </div>
+        <ol id="install-ios" class="install-steps">
+          <li>用 <strong>Safari</strong> 開啟本頁<small>在 LINE、FB 裡開啟的話，先點右上角選單選「用 Safari 開啟」</small></li>
+          <li>點下方工具列的<strong>分享</strong>按鈕 <svg class="install-glyph" viewBox="0 0 24 24" aria-label="分享"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></li>
+          <li>往下滑，點<strong>「加入主畫面」</strong> <svg class="install-glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></li>
+          <li>點右上角<strong>「加入」</strong>，回到主畫面點<strong>怒海掠奪者</strong>圖示開啟</li>
+        </ol>
+        <ol id="install-android" class="install-steps" hidden>
+          <li>用 <strong>Chrome</strong> 開啟本頁<small>在 LINE、FB 裡開啟的話，先點選單選「用瀏覽器開啟」</small></li>
+          <li>點右上角的<strong>選單</strong> <svg class="install-glyph" viewBox="0 0 24 24" aria-label="選單"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg></li>
+          <li>點<strong>「加到主畫面」</strong>或<strong>「安裝應用程式」</strong></li>
+          <li>按<strong>「安裝」</strong>，回到主畫面點<strong>怒海掠奪者</strong>圖示開啟</li>
+        </ol>
+        <button id="install-native" class="primary-button" type="button" hidden>一鍵安裝到主畫面</button>
+        <button id="install-done" class="primary-button" type="button">我已設定好</button>
+        <button id="install-later" type="button">稍後再說</button>
       </div>
       <div id="restart-content" class="menu-content" hidden>
         <p>確定要清除目前的航行紀錄並重新開始嗎？</p>

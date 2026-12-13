@@ -18,7 +18,7 @@ const money=value=>{
   return `${compact.format(value/scale)}${suffix}`;
 };
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
-const titles={pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',victory:'傳說海盜王'};
+const titles={pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
@@ -298,7 +298,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('gate-unlock').addEventListener('click',()=>gates.unlock());
   for(const id of ['resume','close-menu','victory-continue']) get(id).addEventListener('click',()=>{
     if(mode==='victory'){data.victorySeen=true;actions.save();}
-    if(mode==='help'||mode==='restart'||mode==='achievements') back();
+    if(mode==='help'||mode==='restart'||mode==='achievements'||mode==='install') back();
     else close();
   });
   get('achievements-open').addEventListener('click',()=>open('achievements'));
@@ -317,6 +317,48 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('restart-open').addEventListener('click',()=>open('restart'));
   for(const id of ['restart-back','help-back']) get(id).addEventListener('click',back);
   get('restart-confirm').addEventListener('click',actions.restart);
+  // Add-to-home-screen guide (full-screen play on phones)
+  const INSTALL_KEY='seaPlunder.installGuide';
+  const standalone=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone===true;
+  const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let installEvent=null;
+  addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;get('install-native').hidden=false;});
+  function installTab(ios){
+    get('install-ios').hidden=!ios;get('install-android').hidden=ios;
+    get('install-tab-ios').setAttribute('aria-selected',String(ios));
+    get('install-tab-android').setAttribute('aria-selected',String(!ios));
+  }
+  function openInstall(){
+    installTab(isIOS||!/Android/.test(navigator.userAgent));
+    get('install-standalone').hidden=!standalone();
+    get('install-native').hidden=!installEvent;
+    open('install');
+  }
+  function finishInstall(state){
+    try{localStorage.setItem(INSTALL_KEY,state);}catch{}
+    back();
+  }
+  get('install-tab-ios').addEventListener('click',()=>installTab(true));
+  get('install-tab-android').addEventListener('click',()=>installTab(false));
+  get('install-open').addEventListener('click',openInstall);
+  get('install-open-pause').addEventListener('click',openInstall);
+  get('install-done').addEventListener('click',()=>finishInstall('done'));
+  get('install-later').addEventListener('click',()=>finishInstall('later'));
+  get('install-native').addEventListener('click',async()=>{
+    if(!installEvent) return;
+    installEvent.prompt();
+    const choice=await installEvent.userChoice.catch(()=>null);
+    installEvent=null;get('install-native').hidden=true;
+    if(choice?.outcome==='accepted') finishInstall('done');
+  });
+  let seenInstall=null;try{seenInstall=localStorage.getItem(INSTALL_KEY);}catch{}
+  if(!seenInstall&&!standalone()&&matchMedia('(pointer: coarse)').matches){
+    const waitTitle=setInterval(()=>{
+      if(document.getElementById('studio-splash')||title.hidden) { if(title.hidden) clearInterval(waitTitle); return; }
+      clearInterval(waitTitle);
+      if(mode==='title'&&!menu.open) setTimeout(()=>{if(mode==='title'&&!menu.open) openInstall();},600);
+    },400);
+  }
   for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted'],['toggle-shake','shake'],['toggle-fps','showFps']]){
     get(id).addEventListener('click',()=>soundSettings(key,!data.settings[key]));
   }
@@ -327,7 +369,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(mode==='victory'||mode==='title') return;
     if(mode==='play'&&!dailyPanel.hidden) showDaily(false);
     else if(mode==='play') open('pause');
-    else if(mode==='help'||mode==='restart'||mode==='achievements') back();
+    else if(mode==='help'||mode==='restart'||mode==='achievements'||mode==='install') back();
     else close();
   }
   window.addEventListener('keydown',event=>{

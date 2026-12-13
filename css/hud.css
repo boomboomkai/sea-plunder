@@ -1015,3 +1015,51 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   #tutorial-hand, #upgrade-open.tutorial-target, #hint { animation: none; }
 }
+
+/* Add-to-home-screen guide */
+.install-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35em;
+  min-width: calc(130px * var(--ui-scale)); min-height: calc(36px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
+}
+.install-button .icon { width: 1.2em; height: 1.2em; }
+#install-content { text-align: left; }
+#install-content p { margin: 0; line-height: 1.45; }
+.install-lead { font-weight: 700; }
+.install-ok { padding: .4em .7em; border-radius: 8px; background: #2f7a3a; color: #f3ffe6; font-weight: 800; text-align: center; }
+.install-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.install-tabs button { min-height: 0; height: calc(32px * var(--ui-scale)); padding: 0 .6em; font-size: calc(13px * var(--ui-scale)); filter: saturate(.45) brightness(.8); }
+.install-tabs button[aria-selected=true] { filter: none; outline: 2px solid var(--brass-shine); outline-offset: 1px; }
+.install-steps { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.install-steps li {
+  position: relative; counter-increment: step;
+  padding: .45em .6em .45em 2.6em; border-radius: 8px;
+  background: #f3dcae; box-shadow: inset 0 0 0 1px #b98a4f, 0 1px 0 #fff4d6;
+  color: #3a2210; font-weight: 700; line-height: 1.4;
+}
+.install-steps li::before {
+  content: counter(step); position: absolute; left: .55em; top: 50%; translate: 0 -50%;
+  display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffd97a, #c8841f 70%); box-shadow: 0 1px 0 #6b3d12;
+  color: #3a1d0a; font: 400 1em/1 var(--title);
+}
+.install-steps strong { color: #8b2b14; }
+.install-steps small { display: block; color: #6e4b2a; font-weight: 600; font-size: .82em; }
+.install-glyph { display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -.25em; color: #1a6fd6; }
+.title-secondary { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: calc(10px * var(--ui-scale)); }
+.title-secondary .install-button { min-height: calc(48px * var(--ui-scale)); font-size: calc(14px * var(--ui-scale)); }
+
+/* Quest panel docked bottom-right so it no longer covers the sea ahead */
+#quest {
+  position: fixed;
+  z-index: 3;
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 6px * var(--ui-scale));
+  width: min(calc(50% - 170px * var(--ui-scale)), calc(225px * var(--ui-scale)));
+  border-width: 6px 16px;
+  gap: calc(6px * var(--ui-scale));
+}
+#quest-chapter, #quest-title, #quest-hint { padding-left: calc(10px * var(--ui-scale)); }
+#quest-title { font-size: calc(12px * var(--ui-scale)); }
+#quest .chest-icon { scale: .85; }
+#quest:not([hidden]) + #event-hud { margin-top: 0; }
