@@ -214,7 +214,7 @@ export function createWeather(scene,sun,hemisphere){
     get night(){return night;},
     get wet(){return target.rain>0||rain>.15;},
     debugSet(seconds,name){ if(Number.isFinite(seconds)) clock=seconds; const st=states.find(x=>x.name===name); if(st){target=st;next=clock+999;} },
-    update(dt,player,special,lowQuality,flashes){
+    update(dt,player,special,lowQuality,flashes,disableRain){
       clock+=dt;
       if(clock>=next){
         target=pick();
@@ -251,7 +251,7 @@ export function createWeather(scene,sun,hemisphere){
         flash=0;
         strike=Infinity;
       }
-      const count=Math.floor((lowQuality?A.rainLowCount:A.rainCount)*rain);
+      const count=disableRain?0:Math.floor((lowQuality?A.rainLowCount:A.rainCount)*rain);
       streaks.visible=count>0;
       if(!count) return;
       const step=Math.min(dt,VIEW.maxDelta);

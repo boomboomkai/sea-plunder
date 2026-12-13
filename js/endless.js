@@ -66,6 +66,7 @@ export function createEndless(scene,player,data,enemies,monsters,actions){
   return {
     get active(){return !!run;},
     get ships(){return run?.ships??[];},
+    get monsters(){return run?.monsters??[];},
     get targets(){return run?run.monsters.flatMap(actor=>[actor,...actor.arms]):[];},
     get available(){return !run&&player.deadAt===null&&inHarbor(player)&&canEnterEndless(data);},
     start(t,wave=1,debug=false){

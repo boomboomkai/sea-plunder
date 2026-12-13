@@ -20,7 +20,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   const home={x:PORT.unload[0],z:PORT.unload[1]},yard={x:PORT.yard[0],z:PORT.yard[1]};
   const point=new THREE.Vector3();
   const nearest=Array(NAV.hostiles).fill(null),distances=Array(NAV.hostiles).fill(Infinity);
-  let tick=-Infinity,left,right,top,bottom;
+  let tick=-Infinity,left,right,top,bottom,questTarget=null;
 
   function visible(camera,x,z){
     point.set(x,NAV.labelHeight,z).project(camera);
@@ -57,6 +57,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   }
 
   return {
+    get questTarget(){return questTarget;},
     hide(){layer.hidden=true;},
     update(t,camera){
       layer.hidden=false;
@@ -67,7 +68,8 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       top=bounds.offsetTop+NAV.offset;
       bottom=bounds.offsetTop+bounds.offsetHeight-NAV.offset;
       const {key,target}=quests.snapshot();
-      let boss=null,questTarget=null,questRange=Infinity,crippled=null,crippledRange=Infinity;
+      questTarget=null;
+      let boss=null,questRange=Infinity,crippled=null,crippledRange=Infinity;
       const goHome=data.cargo.length>=player.stats.cargo*PORT.caution||key==='unload'||key==='batch';
       if(goHome) questTarget=home;
       else if(key==='upgrade') questTarget=yard;

@@ -13,6 +13,7 @@ import { createEconomy,inHarbor,playerStats } from './economy.js';
 import { createBoarding } from './boarding.js';
 import { createGates,createQuests } from './quests.js';
 import { createNavigation } from './navigation.js';
+import { createMinimap } from './minimap.js';
 import { createAudio } from './audio.js';
 import { showStudioSplash } from './splash.js';
 import { cleanSave,loadSave,writeSave,eraseSave } from './save.js';
@@ -27,6 +28,12 @@ const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
 enableLandscapeFullscreen();
 const debug=new URLSearchParams(location.search).get('debug')==='1';
+if(!debug&&'serviceWorker' in navigator&&
+   (location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))){
+  navigator.serviceWorker.register(new URL('../sw.js',import.meta.url)).catch(error=>{
+    console.warn('離線快取註冊失敗',error);
+  });
+}
 const previous=loadSave(),data=previous??cleanSave();
 const audio=createAudio(data.settings,{studioSplash:!debug});
 if(debug) get('studio-splash').remove();
@@ -59,6 +66,8 @@ const enemies=createEnemies(scene,overlay,player,collisionCircles,vfx,data.unloc
 const ships=[player,...enemies.ships];
 const focus=new THREE.Vector2(player.x,player.z);
 let active=false,started=false,saving=true,now=0,seaTime=0,lastFrame,fps=60,lastSave=0;
+const FALLBACK_FPS=24,FALLBACK_DURATION=8;
+let verySlow=0,adaptiveFallback=false,disableRain=false;
 let timeScale=1,slow=0,lowQuality=null,adaptive=false,zoomLeft=0,boardingSlow=0,sinkLeft=0,stopUntil=0,hurtLeft=0,evolutionLeft=0,bossSpawned=false,victoryAt=Infinity,bossShip=null;
 
 const stops=[];
@@ -264,6 +273,8 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
 });
 const tutorial=createTutorial(scene,player,data,enemies,economy);
 const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,enemies.brains,quests,gates,economy,data,monsters.actors,events.site);
+const minimap=createMinimap(get('minimap'),{player,data,ships,monsters,events,endless,gates,economy,navigation});
+const dailyPanel=get('daily-panel');
 const eventBanner=get('event-banner'),eventBoss=get('event-boss'),eventName=get('event-name');
 const eventTrail=get('event-trail'),eventFill=get('event-fill'),eventPhase=get('event-phase'),eventShield=get('event-shield'),eventSlow=get('event-slow'),eventFlash=get('event-flash');
 let eventZoom=1,eventFocusX=0,eventFocusZ=0,displayedBoss=null,displayedHealth=-1;
@@ -348,7 +359,13 @@ const ui=createUI(data,player,quests,gates,{
   skipTutorial:()=>tutorialStage(TUTORIAL.done,false),
   startEndless:()=>!events.activeBoss()&&endless.start(now),
   leaveEndless:()=>endless.leave(),
-  settings(key){if(key==='quality') resize();else audio.sync();save();}
+  settings(key){
+    if(key==='quality'){
+      slow=verySlow=0;
+      resize();
+    } else audio.sync();
+    save();
+  }
 },!!previous);
 economy.setLevels(data.levels,false);
 joystick.setEnabled(false);
@@ -356,6 +373,7 @@ window.addEventListener('pointerdown',audio.unlock,{passive:true});
 window.addEventListener('keydown',audio.unlock);
 document.addEventListener('visibilitychange',()=>{
   lastFrame=undefined;
+  slow=verySlow=0;
   joystick.setEnabled(active&&!document.hidden);
   audio.setHidden(document.hidden);
   if(document.hidden) save();
@@ -365,6 +383,7 @@ window.addEventListener('pagehide',save);
 function setQuality(value){
   if(value===lowQuality) return;
   lowQuality=value;
+  seaFog.setLowQuality(value);
   vfx.setDensity(value?QUALITY.particles:1);
   const resolution=value?QUALITY.shadow:VIEW.shadow;
   if(sun.shadow.mapSize.x!==resolution){
@@ -383,9 +402,10 @@ function resize(){
   camera.updateProjectionMatrix();
   const {quality}=data.settings;
   setQuality(quality==='low'||(quality==='auto'&&(adaptive||width<QUALITY.width)));
+  disableRain=quality==='low'||(quality==='auto'&&adaptiveFallback);
   renderer.shadowMap.enabled=quality!=='low';
   sun.castShadow=quality!=='low';
-  renderer.setPixelRatio(quality==='low'?QUALITY.manualDpr:Math.min(devicePixelRatio,lowQuality?QUALITY.dpr:VIEW.dpr));
+  renderer.setPixelRatio(disableRain?QUALITY.manualDpr:Math.min(devicePixelRatio,lowQuality?QUALITY.dpr:VIEW.dpr));
   renderer.setSize(width,height,false);
 }
 function positionCamera(dt,real){
@@ -472,10 +492,17 @@ function frame(stamp){
   const previousStamp=lastFrame??stamp;
   lastFrame=stamp;
   const real=Math.min(raw,VIEW.maxDelta);
-  if(raw>0&&raw<1){
+  if(raw>0){
     fps+=(1/raw-fps)*(1-Math.exp(-raw*UI.fpsEase));
-    slow=fps<QUALITY.fps?slow+raw:0;
-    if(data.settings.quality==='auto'&&slow>=QUALITY.duration&&!adaptive){adaptive=true;resize();}
+    if(data.settings.quality==='auto'){
+      if(!adaptive){
+        slow=fps<QUALITY.fps?slow+raw:0;
+        if(slow>=QUALITY.duration){adaptive=true;resize();}
+      } else if(!adaptiveFallback){
+        verySlow=fps<FALLBACK_FPS?verySlow+raw:0;
+        if(verySlow>=FALLBACK_DURATION){adaptiveFallback=true;resize();}
+      }
+    }
   }
   if(!active&&ui.mode!=='title') return;
   let dt=0;
@@ -504,7 +531,7 @@ function frame(stamp){
   } else seaTime+=real;
   const title=ui.mode==='title',running=endless.active;
   const special=!!events.activeBoss();
-  weather.update(raw,player,special,lowQuality,feel());
+  weather.update(raw,player,special,lowQuality,feel(),disableRain);
   ocean.update(player.x,player.z,seaTime,events.waterStorm(),weather);
   world.update(seaTime,weather.night);
   for(const ship of ships){
@@ -533,6 +560,7 @@ function frame(stamp){
     vfx.update(dt,camera,real);
     if(active&&!endless.active) navigation.update(now,camera);
     else navigation.hide();
+    if(active&&dailyPanel.hidden) minimap.update(stamp,now);
     tutorial.render(now,camera,!endless.active);
     ui.update(now,dt,camera,fps);
   }

@@ -164,6 +164,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     credit,drop,load,setLevels,upgrade,
     get pendingCargo(){return deliveries.map(crate=>crate.value);},
     get chestSites(){return floats;},
+    get floatingCrates(){return crates;},
     nearestPickup(t){
       let nearest=null,range=Infinity;
       function consider(point){

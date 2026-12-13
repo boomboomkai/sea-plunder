@@ -108,6 +108,7 @@ export function createGates(scene,player,data,fx) {
   }
   return {
     nearest,
+    positions:borders.flatMap(border=>border.gates),
     get nearby(){return nearby;},
     unlock(){
       if(!nearby) return false;

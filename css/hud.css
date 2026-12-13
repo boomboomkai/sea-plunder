@@ -451,7 +451,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 }
 #hint {
   z-index: 3;
-  bottom: calc(var(--safe-bottom) + 69px * var(--ui-scale));
+  bottom: calc(var(--safe-bottom) + 6px * var(--ui-scale));
   animation: bob 1.4s ease-in-out infinite alternate;
 }
 #hint .icon, .location .icon { color: var(--brass-shine); }
@@ -568,15 +568,22 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #new-adventure { min-width: calc(145px * var(--ui-scale)); min-height: calc(48px * var(--ui-scale)); font-size: calc(14px * var(--ui-scale)); }
 .title-content small { color: var(--white); font-size: calc(13px * var(--ui-scale)); font-weight: 800; letter-spacing: .1em; text-shadow: 0 2px 4px #132032; }
 .title-ribbon {
-  display: grid;
-  place-items: center;
+  position: relative;
   width: clamp(168px, calc(0.24 * var(--layout-width)), 270px);
   aspect-ratio: 640 / 183;
-  padding-bottom: 10px;
   background: url("../assets/ui/ribbon_red.webp") center / contain no-repeat;
   transform: rotate(-4deg);
 }
-.title-ribbon span { font: 400 clamp(11px, calc(0.0145 * var(--layout-width)), 17px)/1 var(--title); letter-spacing: .08em; }
+.title-ribbon span {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  translate: -50% -50%;
+  transform: rotate(.03deg);
+  font: 400 clamp(11px, calc(0.0145 * var(--layout-width)), 17px)/1 var(--title);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
 .title-ribbon span, .panel h2 {
   paint-order: stroke fill;
   -webkit-text-stroke: 3px var(--ink);
@@ -900,9 +907,8 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 /* Tutorial, achievements, daily rewards and endless sea */
 #hint {
   border-image: url("../assets/ui/ribbon_red.webp") 34 96 34 96 fill;
-  border-width: 6px 24px;
-  max-width: min(95%, 38rem);
-  padding: calc(2px * var(--ui-scale)) calc(30px * var(--ui-scale)) calc(11px * var(--ui-scale));
+  border-width: 6px 16px;
+  padding: calc(2px * var(--ui-scale)) calc(18px * var(--ui-scale)) calc(11px * var(--ui-scale));
   font-size: calc(11.5px * var(--ui-scale));
   line-height: 1.15;
   white-space: nowrap;
@@ -959,14 +965,6 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   pointer-events: none;
 }
 #achievement-toast img { width: 27px; height: 27px; object-fit: contain; }
-#daily-open {
-  position: fixed;
-  pointer-events: auto;
-  top: calc(var(--safe-top) + 52px * var(--ui-scale));
-  right: var(--safe-right);
-  padding: 3px 13px;
-  min-height: 32px;
-}
 #daily-dot {
   position: absolute;
   right: 1px;
@@ -1021,7 +1019,6 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #pause-content .retention-tab { background: url("../assets/ui/tab_normal.webp") center / 100% 100%; color: #fff3cf; }
 #pause-content .retention-tab:is(:hover,:focus-visible) { background-image: url("../assets/ui/tab_selected.webp"); }
 #quality { font: inherit; color: inherit; background: #fff1c5; border: 1px solid #935e35; padding: 4px; border-radius: 5px; }
-#endless-card { left: var(--safe-left); bottom: calc(var(--safe-bottom) + 8px * var(--ui-scale)); width: auto; max-width: min(330px, calc(50% - 88px * var(--ui-scale) - var(--safe-left))); translate: none; }
 #endless-card small { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   #tutorial-hand, #upgrade-open.tutorial-target, #hint { animation: none; }
@@ -1066,7 +1063,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   z-index: 3;
   right: var(--safe-right);
   bottom: calc(var(--safe-bottom) + 6px * var(--ui-scale));
-  width: min(calc(50% - 170px * var(--ui-scale)), calc(225px * var(--ui-scale)));
+  width: var(--quest-width);
   border-width: 6px 16px;
   gap: calc(6px * var(--ui-scale));
 }
@@ -1090,3 +1087,87 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 #hp-fill { border-radius: 2px; }
 #hp-value, #hp-regen { z-index: 1; }
 .event-gauge { position: relative; padding: calc(24px * var(--ui-scale) * .3) 12.4% calc(24px * var(--ui-scale) * .33) 12%; }
+
+/* Daily and upgrade share a frame and right edge. */
+#daily-open, #upgrade-open {
+  position: fixed;
+  top: calc(var(--safe-top) + 52px * var(--ui-scale));
+  right: var(--safe-right);
+  bottom: auto;
+  left: auto;
+  translate: none;
+  width: calc(104px * var(--ui-scale));
+  height: calc(40px * var(--ui-scale));
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: calc(14px * var(--ui-scale));
+}
+#upgrade-open { top: calc(var(--safe-top) + 97px * var(--ui-scale)); }
+
+#game-hud {
+  --quest-width: min(calc(50cqw - 170px * var(--ui-scale)), calc(225px * var(--ui-scale)));
+  --map-size: min(calc(118px * var(--ui-scale)), 25cqh, 25cqw);
+  --map-fps-space: 0px;
+}
+#game-hud:has(#minimap[aria-pressed=true]) {
+  --map-size: min(calc(220px * var(--ui-scale)), 50cqh, 25cqw);
+}
+#game-hud:has(#fps:not([hidden])) { --map-fps-space: calc(18px * var(--ui-scale)); }
+#minimap {
+  position: fixed;
+  z-index: 3;
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + var(--map-fps-space));
+  display: grid;
+  place-items: stretch;
+  width: var(--map-size);
+  height: var(--map-size);
+  min-height: 0;
+  padding: 0;
+  border: 5px solid #ae7941;
+  border-radius: 50%;
+  border-image: none;
+  background: #173c4c;
+  box-shadow: 0 0 0 1px #ffe1a3, 0 0 0 3px #51321f, 0 3px 7px #122631;
+  clip-path: circle(calc(50% + 3px));
+}
+#minimap::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  box-shadow: inset 0 2px 2px #ffdc95, inset 0 -2px 3px #542d1b, inset 0 0 0 6px #e4b66b70;
+  pointer-events: none;
+}
+#minimap:focus-visible::after { box-shadow: inset 0 0 0 6px #ffed9f; }
+#minimap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #minimap {
+  visibility: hidden;
+}
+#endless-card {
+  left: calc(var(--safe-left) + var(--map-size) + 10px * var(--ui-scale));
+  bottom: var(--safe-bottom);
+  width: max-content;
+  max-width: min(calc(290px * var(--ui-scale)), 46cqw);
+  translate: none;
+  animation: none;
+}
+#endless-action {
+  min-height: calc(32px * var(--ui-scale));
+  padding: 0 calc(5px * var(--ui-scale));
+}
+#hint {
+  max-width: min(38rem, calc(100% - 2 * (8px + max(
+    var(--safe-left) + var(--map-size),
+    var(--safe-right) + var(--quest-width)
+  ))));
+}

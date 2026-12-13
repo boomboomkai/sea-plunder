@@ -22,7 +22,7 @@ float noise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-float fbm(vec2 p){ float v = 0.0, a = .5; for(int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.03; a *= .5; } return v; }
+float fbm(vec2 p){ float v = 0.0, a = .5; for(int i = 0; i < FOG_OCTAVES; i++){ v += a * noise(p); p *= 2.03; a *= .5; } return v; }
 void main(){
   float r = length(vWorld);
   vec2 p = vWorld * .028 + vec2(uTime * .6 + uSeed, -uTime * .35);
@@ -43,6 +43,7 @@ export function createFog(scene, data) {
   const layers = FOG.height.map((y, i) => {
     const material = new THREE.ShaderMaterial({
       vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false,
+      defines: { FOG_OCTAVES: 4 },
       uniforms: {
         uInner: { value: inner }, uSoft: { value: FOG.soft }, uTime: { value: 0 }, uSeed: { value: i * 17.3 },
         uOpacity: { value: FOG.opacity[i] }, uFade: { value: 1 },
@@ -57,7 +58,16 @@ export function createFog(scene, data) {
     return mesh;
   });
   let fade = 1;
+  let lowQuality = false;
+  const [lower, upper] = layers;
   return {
+    setLowQuality(value) {
+      if (value === lowQuality) return;
+      lowQuality = value;
+      lower.material.defines.FOG_OCTAVES = value ? 2 : 4;
+      lower.material.needsUpdate = true;
+      upper.visible = !value && lower.visible;
+    },
     step(now, dt, hidden = false) {
       const goal = target();
       inner += (goal - inner) * Math.min(1, dt * FOG.ease);
@@ -67,7 +77,7 @@ export function createFog(scene, data) {
         u.uInner.value = inner;
         u.uTime.value = now * FOG.speed * .05;
         u.uFade.value = fade;
-        mesh.visible = fade > .01 && inner < WORLD.edge + 100;
+        mesh.visible = (mesh !== upper || !lowQuality) && fade > .01 && inner < WORLD.edge + 100;
       }
     }
   };
