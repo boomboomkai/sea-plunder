@@ -53,7 +53,6 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   const cloudDark=cloud.color.clone(),cloudLit=new THREE.Color(0xa6d2ff);
   const lavaMaterial=new THREE.MeshBasicMaterial({color:0xff6425});
   const lightningMaterial=new THREE.MeshBasicMaterial({color:0xe9eaff});
-  const baseSky=scene.background?.clone(),baseFog=scene.fog?.color.clone();
   const storm=new THREE.Color(0x38536c),enrageSky=new THREE.Color(0x464055);
   const shield=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
@@ -266,8 +265,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     const hp=player.hp;
     if(!player.hit(damage,t)) return;
     vfx.damage(player,hp-player.hp);
-    vfx.shake(FX.shakeHurt);
-    fx.hurt();
+    fx.hurt(hp-player.hp,true);
     if(!alive(player)) fx.sunk(player);
   }
   function circle(type,p,spec,t,from=null,owner=null){
@@ -289,7 +287,8 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       if(h.projectile) world.remove(h.projectile);
       hazards.splice(i,1);
       if(h.owner&&(!alive(h.owner)||h.owner.disabled)) continue;
-      if(h.type==='lightning'){
+      if(h.type==='lightning') fx.sound('lightning');
+      if(h.type==='lightning'&&(fx.flashes?.()??true)){
         const {height,flash}=E.maelstrom.lightning;
         const bolt=new THREE.InstancedMesh(hex,lightningMaterial,8);
         bolt.position.set(x-world.position.x,0,z-world.position.z);
@@ -302,9 +301,8 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
         }
         bolt.instanceMatrix.needsUpdate=true;
         world.add(bolt);
-        fight.models.push({model:bolt,end:t+flash});
+        fight.models.push({model:bolt,end:t+flash,lightning:true});
         flashEnd=t+flash;
-        fx.sound('lightning');
         vfx.shake(FX.shakeHurt);
       } else if(h.type==='lava') {
         vfx.emit('fire',x,waveHeight(x,z,t),z);
@@ -438,16 +436,18 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     }
     if(key&&alive(player)&&distance(player,E[key])<=E.start) start(key,t);
   }
-  function render(t,dt,camera){
+  function render(t,dt,camera,night=0){
     marker.material.opacity=.22+.13*Math.sin(t*2.6);
     const tint=fight&&key==='maelstrom' ? .5 : fight?.phase===2 ? .43 : 0;
     const stormColor=key==='maelstrom'?storm:enrageSky;
-    if(baseSky) scene.background.copy(baseSky).lerp(stormColor,tint);
-    if(baseFog) scene.fog.color.copy(baseFog).lerp(stormColor,tint);
+    if(tint){
+      scene.background?.lerp(stormColor,tint);
+      scene.fog?.color.lerp(stormColor,tint);
+    }
     if(!fight) return;
     const {boss,arms}=fight;
     if(key==='maelstrom'){
-      const flash=clamp((flashEnd-t)/E.maelstrom.lightning.flash,0,1);
+      const flash=(fx.flashes?.()??true)?clamp((flashEnd-t)/E.maelstrom.lightning.flash,0,1):0;
       cloud.color.copy(cloudDark).lerp(cloudLit,flash);
       fight.clouds.position.x=Math.sin(t*.25)*4;
     } else if(key==='armada'){
@@ -468,14 +468,18 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       }
     }
     for(let i=fight.models.length-1;i>=0;i--){
-      const {model,end}=fight.models[i];
+      const {model,end,lightning}=fight.models[i];
+      if(lightning) model.visible=fx.flashes?.()??true;
       if(t>=end){
         world.remove(model);
         model.dispose();
         fight.models.splice(i,1);
       }
     }
-    for(const ship of ships) ship.render(t,dt,distance(ship,player)<WORLD.edge);
+    for(const ship of ships){
+      ship.render(t,dt,distance(ship,player)<WORLD.edge);
+      if(ship.root.visible) ship.model.userData.lantern(night);
+    }
   }
   const describe=part=>({x:part.x,z:part.z,hp:part.hp,maxHp:part.stats.hp,name:part.name??part.spec?.name,level:part.level,dead:!alive(part)});
   function hud(t){

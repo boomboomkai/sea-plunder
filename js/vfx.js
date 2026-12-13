@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { viewport } from './viewport.js';
-import { FX as F, TAU } from './config.js';
+import { FX as F, FEEL, TAU } from './config.js';
 import { waveHeight } from './ocean.js';
 
 const temp=new THREE.Object3D();
 const noColor=new THREE.Color();
 const point=new THREE.Vector3();
-const screen=[0,0],offset=[0,0];
+const screen=[0,0],offset=[0,0,0];
 
 export function spriteIcon(name,className=''){
   return '<svg class="icon '+className+'" aria-hidden="true"><use href="#sp-'+name+'"/></svg>';
@@ -20,7 +20,7 @@ export function screenPosition(camera,x,y,z) {
   return screen;
 }
 
-export function createVfx(scene,overlay) {
+export function createVfx(scene,overlay,feel=()=>true) {
   const particles=Array.from({length:F.pool},()=>({life:0}));
   const geometries={cloud:new THREE.IcosahedronGeometry(1,0),spark:new THREE.OctahedronGeometry(),wood:new THREE.BoxGeometry(.48,1.48,.37),coin:new THREE.CylinderGeometry(.68,.68,.22,10)};
   const batches={};
@@ -59,11 +59,22 @@ export function createVfx(scene,overlay) {
     return {el,text:el.lastElementChild,life:0};
   });
   let cursor=0, numberCursor=0, trauma=0, density=1;
+  const flashes=new Map();
+  const kick=new THREE.Vector2();
+  let kickTime=0;
   return {
+    recoil(side,heading){
+      if(!feel()) return;
+      kick.set(-side*Math.cos(heading),side*Math.sin(heading));
+      kickTime=FEEL.recoilTime;
+    },
+    flash(ship){
+      if(feel()&&ship.tintMaterials) flashes.set(ship,performance.now()/1000);
+    },
     setDensity(value){density=value;},
-    emit(key,x,y,z,guns=1){
+    emit(key,x,y,z,guns=1,burst=1){
       const spec=F.groups[key];
-      for(let i=0;i<Math.max(1,Math.round(spec.count*density/guns));i++){
+      for(let i=0;i<Math.max(1,Math.round(spec.count*density*burst/guns));i++){
         const p=particles[cursor++%particles.length];
         const a=Math.random()*TAU;
         const speed=spec.speed*(.35+Math.random()*.65);
@@ -78,7 +89,7 @@ export function createVfx(scene,overlay) {
     },
     damage(ship,value,kind){
       const n=numbers[numberCursor++%numbers.length];
-      Object.assign(n,{x:ship.x,y:ship.root.position.y+(ship.width??0)+.9,z:ship.z,life:F.damageLife});
+      Object.assign(n,{x:ship.x,y:ship.root.position.y+(ship.width??0)+.9,z:ship.z,life:F.damageLife,kind});
       const amount=kind==='armored'?Number(value.toFixed(1)):Math.ceil(value);
       n.text.textContent=`${kind==='loot'?'+':'−'}${amount}`;
       n.el.classList.toggle('loot',kind==='loot');
@@ -87,15 +98,28 @@ export function createVfx(scene,overlay) {
       n.el.style.setProperty('--hit-scale',kind==='loot'?1:Math.min(1.45,1+Math.max(0,value-20)/100));
       n.el.classList.toggle('hurt',!!ship.isPlayer);
     },
-    shake(amount){trauma=Math.max(trauma,amount);},
+    shake(amount){if(feel()) trauma=Math.max(trauma,amount);},
     cameraOffset(t,dt){
+      if(!feel()) trauma=kickTime=0;
       const amplitude=trauma;
+      const recoil=FEEL.recoil*(kickTime/FEEL.recoilTime)**2;
+      kickTime=Math.max(0,kickTime-dt);
       trauma=Math.max(0,trauma-dt*F.shakeHurt/F.shakeTime);
-      offset[0]=Math.sin(t*F.shakeHz)*amplitude;
+      offset[0]=Math.sin(t*F.shakeHz)*amplitude+kick.x*recoil;
       offset[1]=Math.cos(t*F.shakeHz*.81)*amplitude;
+      offset[2]=kick.y*recoil;
       return offset;
     },
-    update(dt,camera){
+    update(dt,camera,real=dt){
+      const time=performance.now()/1000;
+      for(const [ship,start] of flashes){
+        const amount=feel()?Math.max(0,1-(time-start)/FEEL.hullFlashTime):0;
+        for(const material of ship.tintMaterials){
+          material.emissive.set(amount>0?0xffffff:ship.style.ghost?.color??0x000000);
+          material.emissiveIntensity=amount>0?FEEL.hullFlashPower*amount:ship.style.ghost?.glow??0;
+        }
+        if(amount===0) flashes.delete(ship);
+      }
       for(const mesh of meshes) mesh.count=0;
       for(const p of particles){
         if(p.life<=0) continue;
@@ -123,11 +147,14 @@ export function createVfx(scene,overlay) {
       }
       opacity.needsUpdate=true;
       for(const n of numbers){
-        n.life-=dt;
+        n.life-=real;
         const p=n.life>0&&screenPosition(camera,n.x,n.y+(1-n.life/F.damageLife)*F.damageRise,n.z);
         n.el.hidden=!p;
         if(p){
-          n.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%)`;
+          const q=Math.max(0,1-(F.damageLife-n.life)/FEEL.damagePopTime);
+          const pop=feel()?1+q*q*(FEEL.damagePopOvershoot*(1-q)-(1-FEEL.damagePopStart)*q):1;
+          const scale=pop*(feel()&&n.kind==='critical'?FEEL.critScale:1);
+          n.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-50%) scale(${scale})`;
           n.el.style.opacity=Math.min(1,n.life/F.damageLife*2).toFixed(2);
         }
       }

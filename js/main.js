@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, FX, BOARD, TUTORIAL, QUESTS, BOUNTY, EVENTS } from './config.js';
+import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS } from './config.js';
 import { createOcean } from './ocean.js';
-import { createWorld,collisionCircles } from './world.js';
+import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
 import { createJoystick } from './joystick.js';
 import { createEnemies } from './enemies.js';
@@ -9,7 +9,7 @@ import { createMonsters } from './monsters.js';
 import { createEvents,trophyStyle } from './events.js';
 import { createCombat } from './combat.js';
 import { createVfx,createWake } from './vfx.js';
-import { createEconomy,playerStats } from './economy.js';
+import { createEconomy,inHarbor,playerStats } from './economy.js';
 import { createBoarding } from './boarding.js';
 import { createGates,createQuests } from './quests.js';
 import { createNavigation } from './navigation.js';
@@ -20,6 +20,7 @@ import { createRetention } from './retention.js';
 import { createEndless } from './endless.js';
 import { createTutorial } from './tutorial.js';
 import { createUI } from './ui.js';
+import { createFog } from './fog.js';
 import { enableLandscapeFullscreen, measureViewport, surface, viewport } from './viewport.js';
 
 const get=id=>document.getElementById(id);
@@ -44,16 +45,34 @@ Object.assign(sun.shadow.camera,{left:-VIEW.shadowSpan,right:VIEW.shadowSpan,top
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias=VIEW.shadowBias;
 sun.shadow.normalBias=.05;
-scene.add(sun,sun.target,new THREE.HemisphereLight(0xf0ffff,0x77a6aa,VIEW.ambient));
+const hemisphere=new THREE.HemisphereLight(0xf0ffff,0x77a6aa,VIEW.ambient);
+scene.add(sun,sun.target,hemisphere);
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const feel=()=>data.settings.shake&&!reducedMotion.matches;
+const weather=createWeather(scene,sun,hemisphere);
+const hurtOverlay=get('hurt'),evolveOverlay=get('evolve-flash');
 
 const ocean=createOcean(scene,collisionCircles),world=createWorld(scene);
 const player=new Ship(scene,{x:WORLD.start[0],z:WORLD.start[1],heading:WORLD.startHeading,stats:playerStats(data.levels),style:trophyStyle(data.eventClears),isPlayer:true});
-const vfx=createVfx(scene,overlay);
+const vfx=createVfx(scene,overlay,feel);
 const enemies=createEnemies(scene,overlay,player,collisionCircles,vfx,data.unlocked);
 const ships=[player,...enemies.ships];
 const focus=new THREE.Vector2(player.x,player.z);
 let active=false,started=false,saving=true,now=0,seaTime=0,lastFrame,fps=60,lastSave=0;
-let timeScale=1,slow=0,lowQuality=null,adaptive=false,zoomEnd=0,boardingPulse=0,boardingSlow=0,bossSpawned=false,victoryAt=Infinity,bossShip=null;
+let timeScale=1,slow=0,lowQuality=null,adaptive=false,zoomLeft=0,boardingSlow=0,sinkLeft=0,stopUntil=0,hurtLeft=0,evolutionLeft=0,bossSpawned=false,victoryAt=Infinity,bossShip=null;
+
+const stops=[];
+function hitstop(){
+  if(!feel()) return;
+  const t=performance.now()/1000;
+  if(t<stopUntil) return;
+  while(stops.length&&stops[0].end<=t-FEEL.hitstopWindow) stops.shift();
+  const used=stops.reduce((sum,{start,end})=>sum+end-Math.max(start,t-FEEL.hitstopWindow),0);
+  const duration=Math.min(FEEL.hitstop,FEEL.hitstopBudget-used);
+  if(duration<=0) return;
+  stopUntil=t+duration;
+  stops.push({start:t,end:stopUntil});
+}
 
 function save(){
   if(!started||!saving) return;
@@ -102,18 +121,34 @@ const fx={
       retention.check();
     }
   },
-  upgraded(){if(data.tutorial===TUTORIAL.upgrade) tutorialStage(TUTORIAL.done);},
+  upgraded(){if(feel()) zoomLeft=FEEL.zoomTime;if(data.tutorial===TUTORIAL.upgrade) tutorialStage(TUTORIAL.done);},
   toast:text=>ui.toast(text,now),yard:()=>ui.yard(now),
-  hurt:()=>ui.hurt(),goldGained:()=>ui.goldGained(),
+  feel,flashes:()=>feel()&&!lowQuality,heavyShip:ship=>ship===bossShip||ship===events.activeBoss(),
+  hurt(damage,heavy=false){
+    if(!feel()) return;
+    hurtLeft=FEEL.hurtTime;
+    vfx.flash(player);
+    vfx.shake(THREE.MathUtils.clamp(damage*FEEL.hurtShakePerDamage,FEEL.hurtShakeMin,FEEL.hurtShakeMax));
+    if(heavy) hitstop();
+  },
+  goldGained:()=>ui.goldGained(),
   evolve(){
-    zoomEnd=now+PORT.evolution;
+    if(feel()){
+      zoomLeft=FEEL.zoomTime;
+      evolutionLeft=FEEL.evolutionFlashTime;
+    }
     ui.evolution(now);
-    vfx.shake(FX.shakeHurt);
-    vfx.emit('evolution',player.x,player.root.position.y+1.2,player.z);
+    if(feel()) vfx.emit('evolution',player.x,player.root.position.y+1.2,player.z);
     audio.play('evolution');
   },
   sunk(ship){
     if(ship!==player){
+      if(feel()&&ship.model){
+        hitstop();
+        sinkLeft=FEEL.sinkTime;
+        const y=ship.root.position.y;
+        for(const key of ['splash','wood','coins']) vfx.emit(key,ship.x,y,ship.z,1,FEEL.sinkBurst);
+      }
       if(ship.endless){
         countSunk(ship.endlessType);
         vfx.emit('splash',ship.x,ship.root.position.y,ship.z);
@@ -131,8 +166,10 @@ const fx={
     retention.record('boarded');
     countSunk(type);
     if(data.tutorial===TUTORIAL.board||data.tutorial===TUTORIAL.combat) tutorialStage(TUTORIAL.unload);
-    boardingPulse=BOARD.zoomTime;
-    boardingSlow=BOARD.slowTime;
+    if(feel()){
+      zoomLeft=FEEL.zoomTime;
+      boardingSlow=BOARD.slowTime;
+    }
     const names={merchant:'商船',sloop:'海盜船',galleon:'皇家戰艦',boss:'黑潮女王號'};
     ui.toast(`已登船掠奪 ${names[type]}・${level} 級`,now);
     if(type==='boss'){
@@ -180,6 +217,7 @@ const monsters=createMonsters(scene,overlay,player,collisionCircles,vfx,{
   }
 },data.unlocked);
 const gates=createGates(scene,player,data,fx);
+const seaFog=createFog(scene,data);
 const boarding=createBoarding(scene,overlay,player,enemies.brains,economy,vfx,fx);
 const combat=createCombat(scene,player,vfx,fx,data.unlocked);
 const events=createEvents(scene,overlay,player,collisionCircles,monsters,combat,vfx,data,quests,{
@@ -233,7 +271,7 @@ let autopilot=null,debugEvent=false,flagFlameAt=0;
 const flagPosition=new THREE.Vector3();
 
 function renderEvents(dt){
-  events.render(now,dt,camera);
+  events.render(now,dt,camera,weather.night);
   const state=events.hud(now);
   const {boss}=state;
   const notice=boss?null:state.notice;
@@ -263,7 +301,7 @@ function renderEvents(dt){
     eventBoss.toggleAttribute('data-shielded',state.shielded);
   }
   eventSlow.hidden=!state.slowed;
-  eventFlash.hidden=!state.flash;
+  eventFlash.hidden=!state.flash||!feel()||lowQuality;
 }
 const joystick=createJoystick(canvas,get('stick'),()=>ui.sailed(),()=>data.settings.sensitivity);
 function wireShip(ship){
@@ -350,7 +388,7 @@ function resize(){
   renderer.setPixelRatio(quality==='low'?QUALITY.manualDpr:Math.min(devicePixelRatio,lowQuality?QUALITY.dpr:VIEW.dpr));
   renderer.setSize(width,height,false);
 }
-function positionCamera(dt){
+function positionCamera(dt,real){
   if(ui.mode==='title'){
     const angle=seaTime*FLOW.orbit;
     const h=VIEW.height*.71;
@@ -360,9 +398,8 @@ function positionCamera(dt){
     const shift=1-Math.exp(-dt*VIEW.follow);
     focus.x+=(player.x-focus.x)*shift;
     focus.y+=(player.z-focus.y)*shift;
-    const shake=vfx.cameraOffset(now,dt);
-    const pulse=Math.sin(Math.PI*Math.max(0,(zoomEnd-now)/PORT.evolution))*FLOW.zoom;
-    const boardZoom=Math.sin(Math.PI*boardingPulse/BOARD.zoomTime)*BOARD.zoom;
+    const shake=vfx.cameraOffset(performance.now()/1000,real);
+    const pulse=Math.sin(Math.PI*zoomLeft/FEEL.zoomTime)*FEEL.zoomAmount;
     const boss=events.activeBoss();
     let offsetX=0,offsetZ=0,zoom=1;
     if(boss){
@@ -378,15 +415,14 @@ function positionCamera(dt){
     eventZoom+=(zoom-eventZoom)*shift;
     eventFocusX+=(offsetX-eventFocusX)*shift;
     eventFocusZ+=(offsetZ-eventFocusZ)*shift;
-    const h=VIEW.height*eventZoom*(boss?1:1-Math.max(pulse,boardZoom));
+    const h=VIEW.height*eventZoom*(1-pulse);
     const x=focus.x+eventFocusX,z=focus.y+eventFocusZ;
-    const cameraShake=data.settings.shake;
-    camera.position.set(x+(cameraShake?shake[0]:0),h+(cameraShake?shake[1]:0),z+h);
+    camera.position.set(x+shake[0],h+shake[1],z+h+shake[2]);
     camera.lookAt(x,0,z);
   }
   camera.updateMatrixWorld();
-  scene.fog.near=VIEW.fog[0]*eventZoom;
-  scene.fog.far=VIEW.fog[1]*eventZoom;
+  scene.fog.near=VIEW.fog[0]*eventZoom*weather.fogScale;
+  scene.fog.far=VIEW.fog[1]*eventZoom*weather.fogScale;
   sun.target.position.set(focus.x,0,focus.y);
   sun.position.fromArray(VIEW.sun).add(sun.target.position);
 }
@@ -406,6 +442,7 @@ function simulate(dt){
   resolveCollisions(combatShips,collisionCircles);
   enemies.constrain();
   if(!debugEvent&&!endless.active) gates.step(now,dt);
+  seaFog.step(now,dt,endless.active);
   monsters.step(now,dt,endless.active);
   combat.update(combatShips,now,endless.active?endless.targets:events.targets.length?[...monsters.targets,...events.targets]:monsters.targets);
   if(player.deadAt!==null) endless.sunk();
@@ -432,6 +469,7 @@ const MUSIC_BOSS_RANGE=150;
 function frame(stamp){
   if(document.hidden) return;
   const raw=lastFrame===undefined?0:(stamp-lastFrame)/1000;
+  const previousStamp=lastFrame??stamp;
   lastFrame=stamp;
   const real=Math.min(raw,VIEW.maxDelta);
   if(raw>0&&raw<1){
@@ -441,25 +479,38 @@ function frame(stamp){
   }
   if(!active&&ui.mode!=='title') return;
   let dt=0;
+  if(!feel()) zoomLeft=boardingSlow=sinkLeft=stopUntil=hurtLeft=evolutionLeft=0;
+  const frozen=Math.min(real,Math.max(0,Math.min(stamp/1000,stopUntil)-previousStamp/1000));
+  const runningTime=real-frozen;
+  const scale=1-(1-FEEL.sinkScale)*(sinkLeft/FEEL.sinkTime)**2;
+  sinkLeft=Math.max(0,sinkLeft-runningTime);
+  zoomLeft=Math.max(0,zoomLeft-real);
+  hurtLeft=Math.max(0,hurtLeft-real);
+  evolutionLeft=Math.max(0,evolutionLeft-real);
+  hurtOverlay.style.opacity=FEEL.hurtOpacity*(hurtLeft/FEEL.hurtTime)**2;
+  evolveOverlay.style.opacity=FEEL.evolutionFlashOpacity*(evolutionLeft/FEEL.evolutionFlashTime)**2;
   if(active){
-    const slowReal=Math.min(real,boardingSlow);
-    boardingSlow-=slowReal;
-    boardingPulse=Math.max(0,boardingPulse-real);
-    let remaining=(real-slowReal+slowReal*BOARD.slowScale)*timeScale;
+    const boardTime=Math.min(runningTime,boardingSlow);
+    boardingSlow-=boardTime;
+    let remaining=(runningTime-boardTime+boardTime*BOARD.slowScale)*scale*timeScale;
     for(let i=0;remaining>0&&i<FLOW.steps&&active;i++){
       const step=Math.min(remaining,VIEW.maxDelta);
       simulate(step);
       remaining-=step;
       dt+=step;
+      if(stopUntil>performance.now()/1000) break;
     }
     seaTime=now;
   } else seaTime+=real;
   const title=ui.mode==='title',running=endless.active;
-  ocean.update(player.x,player.z,seaTime,events.waterStorm());
-  world.update(seaTime);
+  const special=!!events.activeBoss();
+  weather.update(raw,player,special,lowQuality,feel());
+  ocean.update(player.x,player.z,seaTime,events.waterStorm(),weather);
+  world.update(seaTime,weather.night);
   for(const ship of ships){
     const near=(!running||ship===player||ship.endless)&&Math.hypot(ship.x-player.x,ship.z-player.z)<VIEW.visibleDistance;
     ship.render(seaTime,title?real:dt,near);
+    if(near) ship.model.userData.lantern(weather.night);
     if(!title) ship.wake.update(now,near);
     if(active&&ship===player&&player.style.flag&&player.deadAt===null&&now>=flagFlameAt){
       const flag=player.model.userData.cloth.find(cloth=>cloth.flag).mesh;
@@ -468,7 +519,9 @@ function frame(stamp){
       flagFlameAt=now+EVENTS.ghost.fireStep;
     }
   }
-  positionCamera(title?real:dt);
+  positionCamera(title?real:dt,real);
+  const nearHarbor=inHarbor(player)||Math.hypot(player.x,player.z)<ENEMIES.zones[0].min+WEATHER.harborPadding;
+  audio.setAmbience(special?'storm':nearHarbor?'harbor':weather.wet?'storm':'sea');
   audio.setMusic(title?'title':(endless.active||events.activeBoss())?'event'
     :bossShip&&bossShip.deadAt===null&&Math.hypot(bossShip.x-player.x,bossShip.z-player.z)<MUSIC_BOSS_RANGE?'boss':'sail');
   if(!title){
@@ -477,7 +530,7 @@ function frame(stamp){
     renderEvents(dt);
     boarding.render(camera,now);
     economy.render(camera,now);
-    vfx.update(dt,camera);
+    vfx.update(dt,camera,real);
     if(active&&!endless.active) navigation.update(now,camera);
     else navigation.hide();
     tutorial.render(now,camera,!endless.active);
@@ -495,6 +548,7 @@ function teleport(x,z){
 
 if(debug){
   window.__game={
+    weather:(seconds,name)=>weather.debugSet(seconds,name),
     state(){
       const {x,z,hp,vx,vz,heading,stats,tier}=player;
       const {index,title,progress,goal,key}=quests.snapshot();

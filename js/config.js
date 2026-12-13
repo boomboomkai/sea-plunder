@@ -83,7 +83,7 @@ export const QUESTS = [
   ['火砲升到 Lv.4，解鎖雙砲齊射','cannon',4,300,2],
   ['登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
   ['在深水區擊殺 3 隻海怪','monster',3,700,3],
-  ['單次卸貨賺取 1,500 金幣','batch',1500,900,4],
+  ['單次卸貨賺取 600 金幣','batch',600,900,4],
   ['解鎖王冠深海並登船掠奪 10 艘皇家戰艦','galleon',10,4000,8],
   ['在王冠深海討伐 5 隻海怪','monster:zone3',5,6000,10],
   ['總等級達 40，進化為傳說旗艦','total',40,8000,10],
@@ -122,6 +122,7 @@ export function monsterStats(type,level){
   return {hp:spec.hp*spec.hpGrowth**offset,damage:spec.damage*spec.damageGrowth**offset};
 }
 export const AUDIO = {
+  ambienceFade:1.4, ambienceLevel:.34,
   master:.75, sfx:.78, music:.32, voices:24, headroom:.72,
   musicLevel:1.4, musicFade:1.5,
   noiseSeconds:2, oceanFrequency:410, oceanGain:.12, swell:.13,
@@ -239,4 +240,37 @@ export const ENDLESS_SEA = {
   minShips:2, maxShips:6, shipStep:3, galleonWave:3, monsterStep:3,
   monsters:[['serpent',15],['kraken',16],['behemoth',15]],
   gold:500, goldStep:180
+};
+
+export const FEEL = {
+  recoil:.20, recoilTime:.13, hullFlashTime:.08, hullFlashPower:1.6,
+  hurtTime:.24, hurtOpacity:.78, hurtShakeMin:.12, hurtShakeMax:.85, hurtShakePerDamage:.008,
+  hitstop:.05, hitstopWindow:1, hitstopBudget:.12, sinkTime:.35, sinkScale:.35,
+  sinkBurst:2.5, zoomTime:.24, zoomAmount:.10,
+  damagePopTime:.22, damagePopStart:.62, damagePopOvershoot:1.7, critScale:1.55,
+  muzzleSmoke:1.4, muzzleFlash:1.35, evolutionFlashTime:.28, evolutionFlashOpacity:.48,
+};
+
+export const WEATHER = {
+  daySeconds:480, transition:7, duration:[40,95],
+  // Phase, sky, fog, sunlight color, sun power multiplier, ambient multiplier, water tint, lantern glow.
+  cycle:[
+    [0,0xe5ac99,0xc6b8b0,0xffbc8c,.70,.89,0xc0bbcc,.35],
+    [.19,VIEW.sky,VIEW.sky,0xffe4b9,1,1,0xffffff,0],
+    [.60,VIEW.sky,VIEW.sky,0xffe4b9,1,1,0xffffff,0],
+    [.76,0xeaa780,0xc9a4a7,0xffa86a,.74,.87,0xbab0bc,.25],
+    [.88,0x667d9a,0x7188a8,0xb6ceff,.40,.81,0xa0bae5,1],
+    [.95,0x667d9a,0x7188a8,0xb6ceff,.40,.81,0xa0bae5,1],
+  ],
+  // Weight, cloud tint, fog range multiplier, rain density, wind, extra surface swell.
+  states:{
+    clear:[.72,0xffffff,1,0,0,0],
+    rain:[.15,0xb0bfd0,.84,.55,2,0],
+    fog:[.10,0xc6d2da,.55,0,0,0],
+    storm:[.03,0x879db3,.71,1,7,.24],
+  },
+  rainCount:420, rainLowCount:120, rainRadius:31, rainHeight:24,
+  rainSpeed:24, rainLength:.75, rainOpacity:.48, rainColor:0xc9e3ff,
+  lightningInterval:[8,19], lightningTime:.16, lightningPower:.68,
+  lanternColor:0xffb963, lanternPower:2.4, harborPadding:8,
 };

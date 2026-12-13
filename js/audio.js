@@ -6,7 +6,38 @@ export function createAudio(settings,{studioSplash=false}={}) {
   const limit=Math.round(A.voices*.75);
   const studioClips=studioSplash?{fuse:fetchSample('fuse'),boom:fetchSample('boom')}:{};
   const studioSamples={};
-  let resumed,ambience;
+  let resumed,ambience,surfFallback,wantedBed='sea';
+  const beds={sea:null,harbor:null,storm:null};
+  function applyAmbience(){
+    if(!ctx) return;
+    const at=ctx.currentTime,fade=A.ambienceFade/3;
+    for(const [key,bed] of Object.entries(beds)){
+      bed?.gain?.setTargetAtTime(key===wantedBed?A.ambienceLevel:0,at,fade);
+    }
+    surfFallback.gain.setTargetAtTime(beds[wantedBed]===false?1:0,at,fade);
+  }
+  function setAmbience(name){
+    if(!Object.hasOwn(beds,name)||name===wantedBed) return;
+    wantedBed=name;
+    applyAmbience();
+  }
+  async function loadAmbience(name){
+    try {
+      const response=await fetch('assets/ambience/amb_'+name+'.mp3');
+      if(!response.ok) throw new Error('Ambience file unavailable');
+      const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      const source=ctx.createBufferSource(),level=ctx.createGain();
+      source.buffer=buffer;
+      source.loop=true;
+      level.gain.value=0;
+      source.connect(level).connect(ambience);
+      source.start();
+      beds[name]=level;
+    } catch {
+      beds[name]=false;
+    }
+    applyAmbience();
+  }
   // Background music: looping recorded tracks in assets/music/bgm_<name>.mp3, crossfaded.
   // A track whose file is missing falls back to the next name in its list, then to the synth shanty.
   const TRACKS={title:['title','sail'],sail:['sail'],boss:['boss'],event:['event','boss']};
@@ -141,6 +172,8 @@ export function createAudio(settings,{studioSplash=false}={}) {
     const ocean=ctx.createBufferSource(),low=ctx.createBiquadFilter(),surf=ctx.createGain();
     ambience=ctx.createGain();
     ambience.gain.value=studioSplash?0:1;
+    surfFallback=ctx.createGain();
+    surfFallback.gain.value=0;
     ocean.buffer=noise;
     ocean.loop=true;
     low.type='lowpass';
@@ -150,9 +183,10 @@ export function createAudio(settings,{studioSplash=false}={}) {
     lfo.frequency.value=A.swell;
     depth.gain.value=A.oceanGain*.48;
     lfo.connect(depth).connect(surf.gain);
-    ocean.connect(low).connect(surf).connect(ambience).connect(sfx);
+    ocean.connect(low).connect(surf).connect(surfFallback).connect(ambience).connect(sfx);
     ocean.start();
     lfo.start();
+    for(const name of Object.keys(beds)) loadAmbience(name);
     for(const name of Object.keys(A.sounds)) loadSample(name);
     for(const key of ['title','sail','boss','event','victory']){
       fetch(`assets/music/${key==='victory'?'jingle_victory':'bgm_'+key}.mp3`).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
@@ -220,6 +254,6 @@ export function createAudio(settings,{studioSplash=false}={}) {
       voice(hz*variation,duration,volume*level,type,slide,ctx.currentTime+offset,sfx);
     }
   }
-  return {unlock,sync,play,playStudio,finishStudio,setHidden,setMusic,jingle};
+  return {unlock,sync,play,playStudio,finishStudio,setHidden,setMusic,setAmbience,jingle};
 }
 

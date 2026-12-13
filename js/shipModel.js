@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHIP as S } from './config.js';
+import { WEATHER, SHIP as S } from './config.js';
 
 const materials=new Map();
 function material(color,double=false) {
@@ -200,6 +200,13 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
   part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
   cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(0x132b25,false,true):pennantMaterial(),.47,peak+.38,flagZ,.94,.53,true,0);
   staticBatches(group,parts);
+  const lamp=new THREE.MeshStandardMaterial({color:S.gold,emissive:WEATHER.lanternColor,emissiveIntensity:0});
+  const lantern=part(group,cube,lamp,0,.89,-length*.42,.22,.28,.22);
+  group.userData.lanternMesh=lantern;
+  group.userData.lantern=night=>{
+    lantern.visible=night>0;
+    lamp.emissiveIntensity=night*WEATHER.lanternPower;
+  };
   group.userData.height=peak+.6;
   return group;
 }
@@ -218,5 +225,6 @@ export function update(group,t) {
 }
 
 export function disposeShip(group) {
-  for(const mesh of group.children) mesh.geometry.dispose();
+  for(const mesh of group.children) if(mesh!==group.userData.lanternMesh) mesh.geometry.dispose();
+  group.userData.lanternMesh?.material.dispose();
 }

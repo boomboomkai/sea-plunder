@@ -12,6 +12,8 @@ export function createOcean(scene, circles) {
   geometry.rotateX(-Math.PI / 2);
   const uniforms = {
     seaTime: { value: 0 },
+    weatherSwell:{value:0},
+    weatherTint:{value:new THREE.Color(0xffffff)},
     seaStorm: { value: new THREE.Vector4() },
     coastlines: { value: circles.map(({x,z,r}) => new THREE.Vector3(x,z,r)) },
     deep: { value: new THREE.Color(W.deep) },
@@ -24,13 +26,13 @@ export function createOcean(scene, circles) {
   const material = new THREE.MeshStandardMaterial({ flatShading:true, roughness:.79 });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = `uniform float seaTime; uniform vec4 seaStorm; varying vec2 seaPoint; varying float seaHeight;
+    shader.vertexShader = `uniform float seaTime; uniform float weatherSwell; uniform vec4 seaStorm; varying vec2 seaPoint; varying float seaHeight;
       float swell(vec2 p) { return ${wave}; }
 ` + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       seaPoint = (modelMatrix * vec4(position, 1.0)).xz;
-      seaHeight = swell(seaPoint);
+      seaHeight = swell(seaPoint) + weatherSwell * sin(dot(seaPoint,vec2(0.24,0.19))-seaTime*2.1);
       if(seaStorm.w == 1.0) {
         float r = length(seaPoint-seaStorm.xy) / seaStorm.z;
         float throat = 1.0-smoothstep(0.0,0.32,r);
@@ -39,7 +41,7 @@ export function createOcean(scene, circles) {
       transformed.y += seaHeight;
     `);
     shader.fragmentShader = `uniform float seaTime; uniform vec4 seaStorm; uniform vec3 coastlines[${circles.length}];
-      uniform vec3 deep, blue, shallow, foamColor; uniform vec4 coastTuning;
+      uniform vec3 deep, blue, shallow, foamColor, weatherTint; uniform vec4 coastTuning;
       varying vec2 seaPoint; varying float seaHeight;
 ` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
@@ -57,6 +59,7 @@ export function createOcean(scene, circles) {
       base = mix(base,shallow,1.0-smoothstep(-1.0,coastTuning.x,shore));
       float glint = smoothstep(0.94,1.0,sin(dot(seaPoint,vec2(1.15,0.7))+seaTime)*sin(dot(seaPoint,vec2(0.39,-1.33))));
       diffuseColor.rgb = mix(base,foamColor,max(foam,glint*${W.glint.toFixed(2)}));
+      diffuseColor.rgb *= weatherTint;
       if(seaStorm.w > 0.0) {
         vec2 swirl = (seaPoint-seaStorm.xy)/seaStorm.z;
         float r = length(swirl);
@@ -89,7 +92,9 @@ export function createOcean(scene, circles) {
       mesh.geometry=new THREE.PlaneGeometry(W.size,W.size,segments,segments);
       mesh.geometry.rotateX(-Math.PI/2);
     },
-    update(x,z,t,storm) {
+    update(x,z,t,storm,weather) {
+      uniforms.weatherSwell.value=weather.swell;
+      uniforms.weatherTint.value.copy(weather.water);
       mesh.position.set(Math.round(x/W.snap)*W.snap,0,Math.round(z/W.snap)*W.snap);
       uniforms.seaTime.value = t;
       if(storm) uniforms.seaStorm.value.set(storm.x,storm.z,storm.radius,storm.mode);

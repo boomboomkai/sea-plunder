@@ -400,9 +400,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       evolveUntil=t+PORT.evolution;
       get('evolution').textContent=player.tier===PLAYER.tierLevels.length?'傳說旗艦':'船艦進化！';
       get('evolution').hidden=false;
-      if(!reduceMotion.matches) get('evolve-flash').animate([{opacity:.9},{opacity:0}],{duration:PORT.evolution*1000});
     },
-    hurt(){if(!reduceMotion.matches) get('hurt').animate([{opacity:.78},{opacity:0}],{duration:FLOW.hurt*1000});},
     yard(t){yardUntil=t+FLOW.introHint;},
     update(t,dt,camera,fps){
       if(mode!=='play') return;

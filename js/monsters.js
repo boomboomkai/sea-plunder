@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, FX, PLAYER, monsterStats } from './config.js';
+import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, PLAYER, monsterStats } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { screenPosition } from './vfx.js';
@@ -72,13 +72,12 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     return null;
   }
 
-  function hurt(x,z,r,damage,t){
+  function hurt(x,z,r,damage,t,heavy=false){
     if(player.deadAt!==null||inHarbor(player)||Math.hypot(player.x-x,player.z-z)>r) return;
     const hp=player.hp;
     if(player.hit(damage,t)){
       vfx.damage(player,hp-player.hp);
-      vfx.shake(FX.shakeHurt);
-      fx.hurt();
+      fx.hurt(hp-player.hp,heavy);
       fx.sound('hit');
       if(player.deadAt!==null) fx.sunk(player);
     }
@@ -87,7 +86,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     vfx.emit('splash',x,waveHeight(x,z,t),z);
     if(fire) vfx.emit('fire',x,waveHeight(x,z,t),z);
     fx.sound(fire?'hit':'splash',Math.hypot(x-player.x,z-player.z));
-    hurt(x,z,r,damage,t);
+    hurt(x,z,r,damage,t,true);
   }
   function target(type,radius){
     const root={position:new THREE.Vector3()};

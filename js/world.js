@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TAU, WORLD as W } from './config.js';
+import { TAU, WORLD as W, WEATHER as A, VIEW } from './config.js';
 import { waveHeight } from './ocean.js';
 
 const C = W.colors;
@@ -94,16 +94,17 @@ function port(group) {
   const roof=cylinder(group,C.roof,-3,3.13,3,0,2.82,1.15,4);
   roof.rotation.y=Math.PI/4;
   roof.scale.z=.9;
+  const lamps=new THREE.MeshStandardMaterial({color:C.gold,emissive:A.lanternColor,emissiveIntensity:0});
   for(const x of [-4.11,-1.89]) {
     box(group,C.bark,x,2.22,4.58,.56,.55,.12);
-    box(group,C.gold,x,2.22,4.65,.35,.33,.055);
+    box(group,C.gold,x,2.22,4.65,.35,.33,.055).material=lamps;
   }
   const tower=new THREE.Group();
   tower.position.set(2,1.32,-1.5);
   group.add(tower);
   for(let i=0;i<5;i++) cylinder(tower,i%2?C.roof:C.white,0,.48+i*.95,0,1.12-i*.095,1.22-i*.095,.97,9);
   cylinder(tower,C.bark,0,4.79,0,1.07,1.03,.22,9);
-  cylinder(tower,C.gold,0,5.25,0,.61,.61,.74,9);
+  cylinder(tower,C.gold,0,5.25,0,.61,.61,.74,9).material=lamps;
   cylinder(tower,C.roof,0,5.92,0,0,.99,.69,9);
   const lantern=new THREE.Group();
   tower.add(lantern);
@@ -114,7 +115,7 @@ function port(group) {
   beam.rotation.z=Math.PI/2;
   beam.position.x=6.27;
   lantern.add(beam);
-  return lantern;
+  return {lantern,lamps,beam};
 }
 
 function floating(scene,[x,z,type]) {
@@ -152,7 +153,7 @@ export function createWorld(scene) {
     if(i>0) part(group,facets,C.rock,-r*.18,1.2,-r*.19,r*.29,1.9,r*.27).rotation.y=i;
     return group;
   });
-  const lantern=port(islands[0]);
+  const {lantern,lamps,beam}=port(islands[0]);
   for(const [x,z,r] of W.rocks) {
     const group=new THREE.Group();
     group.position.set(x,0,z);
@@ -163,7 +164,9 @@ export function createWorld(scene) {
   const floats=W.flotsam.map(spec=>({group:floating(scene,spec),type:spec[2],ready:0}));
   return {
     floats,
-    update(t) {
+    update(t,night) {
+      lamps.emissiveIntensity=night*A.lanternPower;
+      beam.material.opacity=.14*(.25+.75*night);
       lantern.rotation.y=t*W.lighthouseSpeed;
       floats.forEach(({group},i) => {
         if(!group.visible) return;
@@ -171,6 +174,106 @@ export function createWorld(scene) {
         p.y=waveHeight(p.x,p.z,t)+W.bob*Math.sin(t+i);
         group.rotation.set(W.bob*Math.cos(t+i),i+t*.17,W.bob*Math.sin(t+i));
       });
+    }
+  };
+}
+
+export function createWeather(scene,sun,hemisphere){
+  const randomBetween=([min,max])=>THREE.MathUtils.lerp(min,max,Math.random());
+  const {lerp,smoothstep}=THREE.MathUtils;
+  const cycle=A.cycle.map(([phase,sky,fog,light,power,ambient,water,night])=>({
+    phase,sky:new THREE.Color(sky),fog:new THREE.Color(fog),light:new THREE.Color(light),
+    power,ambient,water:new THREE.Color(water),night
+  }));
+  cycle.push({...cycle[0],phase:1});
+  const states=Object.entries(A.states).map(([name,[weight,tint,fog,rain,wind,swell]])=>({
+    name,weight,tint:new THREE.Color(tint),fog,rain,wind,swell
+  }));
+  const clear=states[0],cloud=new THREE.Color().copy(clear.tint),water=new THREE.Color();
+  const positions=new THREE.BufferAttribute(new Float32Array(A.rainCount*6),3);
+  positions.setUsage(THREE.DynamicDrawUsage);
+  const geometry=new THREE.BufferGeometry().setAttribute('position',positions);
+  const material=new THREE.LineBasicMaterial({color:A.rainColor,transparent:true,depthWrite:false});
+  const streaks=new THREE.LineSegments(geometry,material);
+  streaks.frustumCulled=false;
+  streaks.visible=false;
+  scene.add(streaks);
+  const drops=Array.from({length:A.rainCount},()=>({
+    x:Math.random()*2-1,y:Math.random(),z:Math.random()*2-1
+  }));
+  let clock=0,next=randomBetween(A.duration),strike=Infinity,flash=0;
+  let target=clear,fogScale=1,rain=0,wind=0,swell=0,night=0;
+  function pick(){
+    let roll=Math.random();
+    return states.find(state=>(roll-=state.weight)<0)??clear;
+  }
+  return {
+    water,
+    get fogScale(){return fogScale;},
+    get swell(){return swell;},
+    get night(){return night;},
+    get wet(){return target.rain>0||rain>.15;},
+    debugSet(seconds,name){ if(Number.isFinite(seconds)) clock=seconds; const st=states.find(x=>x.name===name); if(st){target=st;next=clock+999;} },
+    update(dt,player,special,lowQuality,flashes){
+      clock+=dt;
+      if(clock>=next){
+        target=pick();
+        next=clock+randomBetween(A.duration);
+        strike=Infinity;
+      }
+      const phase=(clock/A.daySeconds+.19)%1;
+      const index=cycle.findIndex(entry=>entry.phase>phase);
+      const a=cycle[index-1],b=cycle[index];
+      const q=smoothstep(phase,a.phase,b.phase);
+      const state=special?clear:target;
+      const blend=special?1:1-Math.exp(-dt/A.transition);
+      fogScale=lerp(fogScale,state.fog,blend);
+      rain=lerp(rain,state.rain,blend);
+      wind=lerp(wind,state.wind,blend);
+      swell=lerp(swell,state.swell,blend);
+      night=lerp(a.night,b.night,q);
+      cloud.lerp(state.tint,blend);
+      scene.background.copy(a.sky).lerp(b.sky,q).multiply(cloud);
+      scene.fog.color.copy(a.fog).lerp(b.fog,q).multiply(cloud);
+      sun.color.copy(a.light).lerp(b.light,q);
+      sun.intensity=VIEW.sunPower*lerp(a.power,b.power,q)*cloud.g;
+      hemisphere.intensity=VIEW.ambient*lerp(a.ambient,b.ambient,q);
+      water.copy(a.water).lerp(b.water,q).multiply(cloud);
+      if(state.name==='storm'&&flashes&&!lowQuality){
+        if(strike===Infinity) strike=clock+randomBetween(A.lightningInterval);
+        if(clock>=strike){
+          flash=A.lightningTime;
+          strike=clock+randomBetween(A.lightningInterval);
+        }
+        sun.intensity+=A.lightningPower*(flash/A.lightningTime)**2;
+        flash=Math.max(0,flash-dt);
+      } else {
+        flash=0;
+        strike=Infinity;
+      }
+      const count=Math.floor((lowQuality?A.rainLowCount:A.rainCount)*rain);
+      streaks.visible=count>0;
+      if(!count) return;
+      const step=Math.min(dt,VIEW.maxDelta);
+      const drift=wind/A.rainSpeed*A.rainLength;
+      for(let i=0;i<count;i++){
+        const p=drops[i];
+        p.y-=A.rainSpeed*step/A.rainHeight;
+        if(p.y<0){
+          p.y+=1;
+          p.x=Math.random()*2-1;
+          p.z=Math.random()*2-1;
+        }
+        p.x+=wind*step/A.rainRadius;
+        if(p.x>1) p.x-=2;
+        const x=p.x*A.rainRadius,y=p.y*A.rainHeight,z=p.z*A.rainRadius;
+        positions.setXYZ(i*2,x,y,z);
+        positions.setXYZ(i*2+1,x-drift,y+A.rainLength,z);
+      }
+      streaks.position.set(player.x,0,player.z);
+      material.opacity=A.rainOpacity*rain;
+      geometry.setDrawRange(0,count*2);
+      positions.needsUpdate=true;
     }
   };
 }

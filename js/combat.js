@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMBAT as C, SHIP, FX } from './config.js';
+import { COMBAT as C, SHIP, FX, FEEL } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { angleDifference } from './ship.js';
@@ -121,9 +121,13 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
     });
     shots.push(shot);
     fx.sound('cannon',Math.hypot(ship.x-player.x,ship.z-player.z));
-    ship.kick+=side*SHIP.recoil/Math.sqrt(ship.stats.guns);
-    vfx.emit('flash',from.x,from.y,from.z);
-    vfx.emit('smoke',from.x,from.y,from.z,ship.stats.guns);
+    const feel=fx.feel?.()??true;
+    if(feel){
+      ship.kick+=side*SHIP.recoil/Math.sqrt(ship.stats.guns);
+      if(ship===player) vfx.recoil?.(side,ship.heading);
+      vfx.emit('flash',from.x,from.y,from.z,1,FEEL.muzzleFlash);
+    }
+    vfx.emit('smoke',from.x,from.y,from.z,ship.stats.guns,feel?FEEL.muzzleSmoke:1);
   }
   function choose(ship,candidates,side) {
     let chosen=null, range=Infinity;
@@ -211,13 +215,16 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         const floor=shot.damage*C.armorFloor;
         const damage=Math.max(floor,unarmored)*(hit?.damageMultiplier??1);
         if(hit&&hit.hit(damage,t)){
-          vfx.emit('fire',x,y,z);
-          vfx.emit('wood',x,y,z);
+          if(fx.feel?.()??true){
+            vfx.emit('fire',x,y,z);
+            vfx.emit('wood',x,y,z);
+          }
+          if(hit!==player) vfx.flash?.(hit);
           vfx.emit('smoke',x,y,z,C.impactSmokeGuns);
           vfx.damage(hit,previousHp-hit.hp,unarmored<=floor?'armored':hit.disabled?'critical':undefined);
           fx.sound("hit",Math.hypot(player.x-hit.x,player.z-hit.z));
-          if(hit===player) fx.hurt();
-          vfx.shake(hit===player?FX.shakeHurt:FX.shakeHit);
+          if(hit===player) fx.hurt(previousHp-hit.hp,fx.heavyShip?.(shot.ship));
+          else vfx.shake(FX.shakeHit);
           if(hit.deadAt!==null) fx.sunk(hit);
         } else if(q>=1||hit) {
           fx.sound('splash',Math.hypot(player.x-x,player.z-z));
