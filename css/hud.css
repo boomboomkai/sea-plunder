@@ -1578,3 +1578,15 @@ input, textarea, [contenteditable=true] { -webkit-user-select: text; user-select
   white-space: nowrap;
 }
 body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #pilot-return { display: none; }
+
+/* Port/gate/endless cards: fixed horizontal layout (text left, button right) between sails and wheel. */
+#context-hud > .port-card {
+  width: min(calc(330px * var(--ui-scale)), 46vw);
+  min-height: calc(58px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(10px * var(--ui-scale));
+  gap: calc(10px * var(--ui-scale));
+}
+#context-hud > .port-card > div { flex: 1 1 auto; }
+#context-hud > .port-card :is(strong, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#context-hud > .port-card small { color: #7a4a1c; }
+#context-hud > .port-card button { min-width: calc(84px * var(--ui-scale)); min-height: calc(38px * var(--ui-scale)); white-space: nowrap; }

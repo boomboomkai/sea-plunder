@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v15';
+const CACHE = 'sea-plunder-v16';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
