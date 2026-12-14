@@ -1609,3 +1609,10 @@ body:has(#studio-splash) { background: #0e0b10; }
   box-shadow: inset 0 1px #fff3c480, 0 0 0 2px #f6d27a90, 0 0 10px #ffd36a99;
 }
 #sail-control button { overflow: hidden; padding: 3px 2px; gap: 1px; }
+
+/* Daily login: the claimable card is a <button>; keep the same stacked layout as the other cards. */
+.login-grid > button.today { display: grid; justify-items: center; align-content: center; gap: 4px; white-space: normal; min-width: 0; padding: 8px 4px; }
+.login-grid > * > span { display: grid; justify-items: center; gap: 2px; }
+.login-grid > * > span > * { white-space: nowrap; }
+/* No focus ring after a tap/click; keep it for keyboard users. */
+#game-surface button:focus:not(:focus-visible) { outline: none; }
