@@ -1,6 +1,6 @@
 import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
-import { curveCost,playerStats,shipRank,STAT_BANDS,validLevel } from './progression.js';
+import { curveCost,playerStats,shipRank,STAT_BANDS,levelList,makeShipInstance } from './progression.js';
 
 const number=(value,fallback=0)=>Number.isFinite(value)&&value>=0?Math.min(value,Number.MAX_SAFE_INTEGER):fallback;
 const int=value=>Math.floor(number(value));
@@ -10,7 +10,6 @@ const statKeys=['boarded','earned','sunk','monsters','pickup','unloadCrates','me
   'kraken','serpent','behemoth','dailyGold','flawless','bestWave'];
 const days=value=>Number.isSafeInteger(value)?value:-1;
 
-const cleanLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>validLevel(levels?.[i]));
 const legacyLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>Math.min(20,Math.max(1,Math.floor(Number(levels?.[i])||1))));
 const statKeysBySlot=['hp','damage','cargo','speed'];
 
@@ -37,7 +36,8 @@ function migrateEquipment(id,source){
 }
 
 export function cleanSave(raw={}) {
-  const upgrading=raw.version!==SAVE.version;
+  const upgrading=raw.version<6||raw.version===undefined;
+  const instances=[7,8,SAVE.version].includes(raw.version);
   const oldLevels=legacyLevels(raw.levels);
   const oldTotal=oldLevels.reduce((sum,level)=>sum+level-1,0);
   const oldTier=Number.isInteger(raw.tier)?Math.max(0,Math.min(LEGACY_SHIPS.length-1,raw.tier)):
@@ -46,38 +46,48 @@ export function cleanSave(raw={}) {
   const fleet={};
   let gold=int(raw.gold);
   const legacyStarter=[0,0,0,0];
-  for(const id of fleetTypes){
-    const spec=FLEET[id];
-    if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):id==='brig'||spec.tier>FLEET[legacyShip].tier)) continue;
-    const record=raw.fleet?.[id];
-    const source=raw.fleet?record?.levels:id===legacyShip?oldLevels:null;
-    const equipment=upgrading?migrateEquipment(id,source):{levels:cleanLevels(record?.levels),refund:0};
-    gold+=equipment.refund;
-    if(upgrading) legacyLevels(source).forEach((level,index)=>{legacyStarter[index]=Math.max(legacyStarter[index],level);});
-    fleet[id]={
-      levels:equipment.levels,
-      paint:Object.fromEntries(Object.entries(PAINT).flatMap(([zone,{colors}])=>{
-        const swatch=record?.paint?.[zone];
-        return Number.isInteger(swatch)&&colors[swatch]?[[zone,swatch]]:[];
-      }))
-    };
+  const cleanPaint=record=>Object.fromEntries(Object.entries(PAINT).flatMap(([zone,{colors}])=>{
+    const swatch=record?.paint?.[zone];
+    return Number.isInteger(swatch)&&colors[swatch]?[[zone,swatch]]:[];
+  }));
+  if(instances){
+    for(const [id,record] of Object.entries(raw.fleet??{})){
+      const type=record?.type;
+      if(!Object.hasOwn(FLEET,type)) continue;
+      if(id!==type){
+        const number=Number(id.slice(type.length+1));
+        if(!Number.isSafeInteger(number)||number<2||id!==type+'-'+number) continue;
+      }
+      const cargo=Array.isArray(record.cargo)?record.cargo:[];
+      fleet[id]=makeShipInstance(type,id,record.levels,cleanPaint(record),record.hp,cargo,record.name);
+    }
+  } else {
+    for(const id of fleetTypes){
+      const spec=FLEET[id];
+      if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):id==='brig'||spec.tier>FLEET[legacyShip].tier)) continue;
+      const record=raw.fleet?.[id];
+      const source=raw.fleet?record?.levels:id===legacyShip?oldLevels:null;
+      const equipment=upgrading?migrateEquipment(id,source):{levels:source,refund:0};
+      gold+=equipment.refund;
+      if(upgrading) legacyLevels(source).forEach((level,index)=>{legacyStarter[index]=Math.max(legacyStarter[index],level);});
+      fleet[id]=makeShipInstance(id,id,equipment.levels,cleanPaint(record),
+        raw.escortRecovery?.[id]>number(raw.stats?.time)?0:record?.hp);
+    }
   }
-  const activeShip=raw.fleet?(Object.hasOwn(fleet,raw.activeShip)?raw.activeShip:'sloop'):legacyShip;
+  if(!Object.keys(fleet).length) fleet.sloop=makeShipInstance('sloop','sloop');
+  const requested=instances?raw.activeInstanceId:raw.fleet?raw.activeShip:legacyShip;
+  const activeInstanceId=Object.hasOwn(fleet,requested)?requested:Object.keys(fleet)[0];
+  const {type:activeShip,levels}=fleet[activeInstanceId];
   const fleetTech=Math.min(FLEET_ORDERS.prices.length,int(raw.fleetTech));
   const slots=escortSlots({fleet,fleetTech});
   const assigned=new Set();
   const escorts=Array.from({length:slots},(_,slot)=>{
     const id=Array.isArray(raw.escorts)?raw.escorts[slot]:null;
-    if(typeof id!=='string'||id===activeShip||!Object.hasOwn(fleet,id)||assigned.has(id)) return null;
+    if(typeof id!=='string'||id===activeInstanceId||!Object.hasOwn(fleet,id)||assigned.has(id)) return null;
     assigned.add(id);
     return id;
   });
   const time=number(raw.stats?.time);
-  const escortRecovery=Object.fromEntries(fleetTypes.flatMap(id=>{
-    const ready=number(raw.escortRecovery?.[id]);
-    return Object.hasOwn(fleet,id)&&ready>time?[[id,Math.min(ready,time+FLEET_ORDERS.respawn)]]:[];
-  }));
-  const levels=fleet[activeShip].levels;
   const limit=upgrading?Math.max(playerStats(levels,activeShip).cargo,FLEET[activeShip].cargo+
     (legacyLevels(raw.fleet?raw.fleet[activeShip]?.levels:oldLevels)[2]-1)*PLAYER.cargoStep):Infinity;
   const quest={...raw.quest,index:int(raw.quest?.index),progress:int(raw.quest?.progress)};
@@ -89,10 +99,14 @@ export function cleanSave(raw={}) {
       quest.legacy[index]=Math.max(quest.legacy[index],Math.min(4,legacyStarter[slot]));
     }
   }
+  const {activeShip:oldActive,levels:oldEquipment,escortRecovery,tier,...rest}=raw;
   return {
-    ...raw, version:SAVE.version, gold:int(gold), gems:int(raw.gems), fleet, activeShip, levels, fleetTech, escorts, escortRecovery,
+    ...rest,
+    get activeShip(){return this.fleet[this.activeInstanceId].type;},
+    get levels(){return levelList(this.fleet[this.activeInstanceId].levels);}, version:SAVE.version, gold:int(gold), gems:int(raw.gems), fleet, activeInstanceId, fleetTech, escorts,
     fleetFormation:raw.fleetFormation==='line'?'line':'v',
     fleetTactic:FLEET_TACTICS.includes(raw.fleetTactic)?raw.fleetTactic:'surround',
+    fleetSalvage:raw.fleetSalvage!==false,
     cargo:Array.isArray(raw.cargo)?raw.cargo.slice(0,limit).map(int).filter(Boolean):[],
     unlocked:[raw.unlocked?.[0]===true,raw.unlocked?.[0]===true&&raw.unlocked?.[1]===true],
     quest,
@@ -113,6 +127,7 @@ export function cleanSave(raw={}) {
     settings:{
       ...raw.settings,
       controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,
+      drawerOpen:typeof raw.settings?.drawerOpen==='boolean'?raw.settings.drawerOpen:SETTINGS.drawerOpen,
       quality:['auto','high','low'].includes(raw.settings?.quality)?raw.settings.quality:SETTINGS.quality,
       sensitivity:Math.max(SETTINGS.minSensitivity,Math.min(SETTINGS.maxSensitivity,number(raw.settings?.sensitivity,SETTINGS.sensitivity))),
       shake:typeof raw.settings?.shake==='boolean'?raw.settings.shake:SETTINGS.shake,
@@ -148,14 +163,14 @@ export function loadSave() {
   try {
     const raw=JSON.parse(localStorage.getItem(SAVE.key));
     if(raw?.version===SAVE.version) return cleanSave(raw);
-    if([2,3,4,5].includes(raw?.version)) return cleanSave(raw);
+    if([2,3,4,5,6,7,8].includes(raw?.version)) return cleanSave(raw);
     if(raw?.version===1) return migrateV1(raw);
   } catch { /* Storage can be disabled or the record can be corrupt. */ }
   return null;
 }
 
 export function writeSave(state) {
-  const {levels,tier,...record}=state;
+  const {levels,tier,activeShip,...record}=state;
   try { localStorage.setItem(SAVE.key,JSON.stringify(record)); return true; }
   catch { return false; }
 }

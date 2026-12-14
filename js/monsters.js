@@ -79,7 +79,6 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
       vfx.damage(player,hp-player.hp);
       fx.hurt(hp-player.hp,heavy);
       fx.sound('hit');
-      if(player.deadAt!==null) fx.sunk(player);
     }
   }
   function impact(x,z,r,damage,t,fire=false){

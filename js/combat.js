@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMBAT as C, SHIP, FX, FEEL, AIM } from './config.js';
+import { COMBAT as C, SHIP, FX, FEEL, AIM, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { angleDifference } from './ship.js';
@@ -167,7 +167,7 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         if(ship!==player&&!firingPlayer) for(const side of ship.broadsides) side.queue=null;
       }
       for(const ship of ships){
-        if(!accessible(ship)||ship.deadAt!==null||ship.disabled||ship.stats.guns===0||(ship!==player&&!firingPlayer)) continue;
+        if(!accessible(ship)||ship.deadAt!==null||ship.disabled||(ship.friendlyEscort&&ship.critical)||ship.stats.guns===0||(ship!==player&&!firingPlayer)) continue;
         for(let i=0;i<sides.length;i++){
           const side=sides[i];
           const state=ship.broadsides[i];
@@ -177,7 +177,7 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
           if(ship===player) fans[i].update(ship,side,!!target,t);
           if(!state.queue&&target&&t>=state.ready){
             state.queue={target,start:t,index:0};
-            state.ready=t+ship.stats.cooldown;
+            state.ready=t+ship.stats.cooldown*(ship.critical?REPAIR.reload:1);
           }
           const q=state.queue;
           if(!q) continue;

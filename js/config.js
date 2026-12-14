@@ -10,10 +10,10 @@ export const WORLD = {
   rings: 17, palmLeaves: 7, portDeckLength: 14, plankSpacing: .65,
   colors: { sand:0xf8ce7b, wet:0xeab774, grass:0x7ec171, rock:0x7d9b9d, bark:0x926041, leaf:0x258f70, lightLeaf:0x59bd70, dock:0xb77c52, wall:0xffe1a4, roof:0xb15340, white:0xfff1d4, gold:0xffcf63 }
 };
-export const PLAYER = { hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:5, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6, respawn:2.5, regenDelay:6, regenRate:.03, cargoLoss:.5 };
+export const PLAYER = { hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:5, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6 };
 export const SHIP = { turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, hitFlash:.12, hitFlashGap:.06, hitTint:0xff9b69, hitTintMax:.22, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
 export const FLEET = {
-  sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,gems:0,quest:0,zone:0},
+  sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,duplicateGold:150,gems:0,quest:0,zone:0},
   schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
   frigate:{name:'三桅巡防艦',tier:3,plan:'frigate',hp:165,cargo:34,speed:9.6,turn:1.82,guns:3,gold:1400,gems:3,quest:8,zone:1},
   galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2},
@@ -21,11 +21,17 @@ export const FLEET = {
 };
 export const FLEET_ORDERS = {
   prices:[[1800,4],[4500,9],[9000,16]],
-  tick:.1, respawn:45, recoveryDistance:120, stuckTime:6, progressDistance:2,
-  spacing:12, arrival:8, hold:2.5, catchUpDistance:27, catchUpBoost:1.65,
+  tick:.1,
+  spacing:12, arrival:8,
   clearance:.84, separation:9, separationForce:2.8, lookAhead:9, avoidance:2.6,
   search:42, protectRange:24, targetMemory:8, flankRadius:17, flankAngle:.72, attackSpeed:.48,
-  harborRepair:.2, enemyGroups:[0,1,2], enemyEscorts:[2,3,4], spawnRings:6, spawnSamples:16
+  enemyGroups:[0,1,2], enemyEscorts:[2,3,4], spawnRings:6, spawnSamples:16
+};
+export const FLEET_FOLLOW = {
+  catchupStart:8, catchupEnd:2, catchupMaxDistance:22, catchupBoost:1.3, catchupTurn:1.4,
+  positionGain:.85, teleportDistance:144, teleportDelay:6,
+  stuckTime:2, progressDistance:1, sidewaysTime:1.25,
+  salvageRange:55, claimTimeout:12, salvageVolume:.35
 };
 export const FLEET_TACTICS = ['surround','free','highest'];
 export const fleetTypes = Object.keys(FLEET);
@@ -55,7 +61,7 @@ export const HANDLING = {
   minSteer:.25, speedSteer:.7, anchorSteer:.45, headingResponse:2.4,
   waterDrag:.47, thrust:1.1, thrustSizePower:.35, lateralDrag:3.5,
   anchorBrake:4.8, stopSpeed:.07, anchoredCurrent:.16,
-  rudderEase:9, dragPixels:85, wheelAngle:155, wheelDead:.015, creakAngle:.32,
+  rudderEase:9, maxWheel:540, wheelReturn:8, wheelDead:.015, creakAngle:.32,
   enemyAlignFloor:.22, enemyAvoidanceSize:1.5
 };
 export const AIM = {
@@ -79,6 +85,7 @@ export const FX = {
   shakeTime:.28, shakeHit:.27, shakeHurt:.55, shakeHz:57, gravity:7,
   groups:{
     flash:{count:3,color:0xffad38,size:.52,life:.15,speed:2,rise:1,spread:.22,grow:.2,shape:'spark'},
+    hullSmoke:{count:5,color:0x383635,size:.48,life:1.35,speed:.45,rise:1.45,spread:.42,grow:.9,opacity:.58},
     smoke:{count:8,color:0xc2c7c9,size:.26,life:.38,speed:2.2,rise:.75,spread:.32,grow:.38,opacity:.19},
     trail:{count:1,color:0x9ca8a4,size:.13,life:.28,speed:.2,rise:.42,spread:.05,grow:.35,opacity:.16},
     fire:{count:6,color:0xff792c,size:.39,life:.54,speed:2.6,rise:3,spread:.42,grow:.4,shape:'spark'},
@@ -95,9 +102,10 @@ export const FX = {
 };
 export const UI = { stick:55, deadzone:.11, fullPriceLimit:10000, coinBounce:.32, coinScale:1.16, formatDigits:1, moneyUnits:[[1e9,'B'],[1e6,'M'],[1e3,'K']], fpsEase:2.5 };
 
+export const REPAIR = { goldPerHp:.75, speed:.6, reload:2, openDelay:.6, openCooldown:30 };
 export const PORT = {
   unload:[-1,8], yard:[-23,6], warehouse:[-15,2.9,-7], radius:5.5,
-  speed:1.4, repair:.2, unloadStep:.07, flight:.63, arc:8,
+  speed:1.4, unloadStep:.07, flight:.63, arc:8,
   pickup:2.05, crateRespawn:40, chestRespawn:90, barrelValue:6,
   chestValue:15, chestUnits:3, chestGems:1, caution:.7, fullRepeat:3,
   crateLife:180, crateScatter:3.7, sparkleStep:.7, victoryDelay:1.6,
@@ -117,7 +125,7 @@ export const GATES = {
 export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
-export const SAVE = { key:'seaPlunder.v1', version:6, interval:5 };
+export const SAVE = { key:'seaPlunder.v1', version:9, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
@@ -181,7 +189,7 @@ export const AUDIO = {
   melody:[62,66,69,69,71,69,66,64,62,57,62,64,66,69,74,73,71,69,66,64,62,64,62,57],
   bass:[38,43,45,38], lowpass:1650, distance:45,
   sampleMax:4, sampleGap:.045, sampleGain:{default:.8,cannon:.7,coin:.6,click:.5,cheer:.7},
-  optionalSamples:['sail_unfurl','sail_furl','anchor_drop','anchor_raise','rudder_creak','shell_whistle','water_miss','ship_buy','paint_apply','autopilot_on','autopilot_off','resume_target','fleet_order','escort_join','escort_lost'],
+  optionalSamples:['ship_repair','sail_unfurl','sail_furl','anchor_drop','anchor_raise','rudder_creak','shell_whistle','water_miss','ship_buy','paint_apply','autopilot_on','autopilot_off','resume_target','fleet_order','escort_join','escort_lost','salvage_grab'],
   sounds:{
     lightning:[[115,.42,.2,'sawtooth',.46],[980,.32,.34,'noise',.31]],
     enrage:[[74,.8,.22,'sawtooth',.7],[110,.55,.14,'triangle',.58,.19]],
@@ -231,10 +239,10 @@ export const EVENTS = {
 };
 export const EVENT_KEYS = ['maelstrom','armada','sovereign'];
 
-export const SETTINGS = { quality:'auto', controlMode:'helm', sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
+export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
 export const TUTORIAL_GUIDE = {
   pulse:3.5, ring:2.6, height:5, edgeInset:.68, completeTime:1.1,
-  sailHints:{helm:'右下調帆、左右轉舵',joystick:'右下調帆、搖桿轉向'},
+  sailHints:{wheel:'左下調帆、旋轉右下舵輪',joystick:'左下調帆、拖曳海面轉向'},
   earnUpgrade:'先撈取物資並回港卸貨，存夠金幣再升級',
   lines:[
     '循金色標記撈取物資',

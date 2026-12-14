@@ -2,7 +2,10 @@ import { FLEET, PLAYER as P, fleetTypes } from './config.js';
 
 export const validLevel=value=>Math.min(P.maxLevel,Math.max(1,Math.floor(Number(value)||1)));
 export const shipRank=(id,level)=>fleetTypes.indexOf(id)*P.maxLevel+validLevel(level);
-export const totalRank=(id,levels)=>levels.reduce((sum,level)=>sum+shipRank(id,level),0);
+export const equipmentKeys=['hull','cannon','cargo','sail'];
+export const levelList=levels=>Array.isArray(levels)?levels:equipmentKeys.map(key=>levels?.[key]);
+export const equipmentLevels=levels=>Object.fromEntries(equipmentKeys.map((key,i)=>[key,validLevel(levelList(levels)[i])]));
+export const totalRank=(id,levels)=>levelList(levels).reduce((sum,level)=>sum+shipRank(id,level),0);
 
 // Keep the starter economy intact and align ranks 17 and 25 with old levels 14 and 20.
 export const equivalentLevel=rank=>rank<=5?rank:5+(rank-5)*.75;
@@ -32,8 +35,21 @@ export const STAT_BANDS=Object.freeze(Array.from({length:fleetTypes.length*P.max
   });
 }));
 
-export function playerStats([hull,cannon,hold,sail],id='sloop'){
+export function playerStats(levels,id='sloop'){
+  const [hull,cannon,hold,sail]=levelList(levels);
   const ship=FLEET[id], stat=level=>STAT_BANDS[shipRank(id,level)-1];
   return {hp:stat(hull).hp,damage:stat(cannon).damage,cargo:stat(hold).cargo,speed:stat(sail).speed,
     turn:ship.turn,guns:ship.guns,cooldown:ship.cooldown??P.cooldown};
+}
+
+export const defaultShipName=(type,number)=>FLEET[type].name+' #'+number;
+export const instanceNumber=(type,id)=>id===type?1:Number(id.slice(type.length+1));
+export const cleanShipName=(name,type,id)=>Array.from(typeof name==='string'?name.trim():'').slice(0,12).join('').trim()||
+  defaultShipName(type,instanceNumber(type,id));
+
+export function makeShipInstance(type,instanceId,levels,paint={},hp,cargo=[],name){
+  levels=equipmentLevels(levels);
+  const max=playerStats(levels,type).hp;
+  return {instanceId,type,name:cleanShipName(name,type,instanceId),levels,paint,
+    hp:Number.isFinite(hp)?Math.max(0,Math.min(max,hp)):max,cargo};
 }

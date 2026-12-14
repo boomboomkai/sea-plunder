@@ -62,6 +62,7 @@ export function createVfx(scene,overlay,feel=()=>true) {
   const flashes=new Map();
   const kick=new THREE.Vector2();
   let kickTime=0;
+  const damagePuffs=new WeakMap();
   return {
     recoil(side,heading){
       if(!feel()) return;
@@ -72,7 +73,14 @@ export function createVfx(scene,overlay,feel=()=>true) {
       if(feel()&&ship.tintMaterials) flashes.set(ship,performance.now()/1000);
     },
     setDensity(value){density=value;},
-    emit(key,x,y,z,guns=1,burst=1){
+    shipDamage(ship,t){
+      if(ship.hp>=ship.stats.hp*.5||t<(damagePuffs.get(ship)??-Infinity)) return;
+      const y=ship.root.position.y+ship.width*.65;
+      damagePuffs.set(ship,t+(ship.critical ? .16 : .36));
+      this.emit(ship.critical?'hullSmoke':'smoke',ship.x,y,ship.z,1,ship.critical?1:.45,ship);
+      if(ship.critical) this.emit('fire',ship.x,y,ship.z,1,.3,ship);
+    },
+    emit(key,x,y,z,guns=1,burst=1,ship=null){
       const spec=F.groups[key];
       for(let i=0;i<Math.max(1,Math.round(spec.count*density*burst/guns));i++){
         const p=particles[cursor++%particles.length];
@@ -80,7 +88,7 @@ export function createVfx(scene,overlay,feel=()=>true) {
         const speed=spec.speed*(.35+Math.random()*.65);
         const life=spec.life*(.68+Math.random()*.32);
         Object.assign(p,{
-          spec,color:colors[key],life,total:life,
+          spec,color:colors[key],life,total:life,ship,instance:ship?.instance,heavy:ship?.critical,
           x:x+Math.cos(a)*spec.spread*Math.random(),y,z:z+Math.sin(a)*spec.spread*Math.random(),
           vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:spec.rise*(.48+Math.random()*.52),
           size:spec.size*(.6+Math.random()*.65),angle:a
@@ -123,6 +131,10 @@ export function createVfx(scene,overlay,feel=()=>true) {
       for(const mesh of meshes) mesh.count=0;
       for(const p of particles){
         if(p.life<=0) continue;
+        if(p.ship&&(p.ship.instance!==p.instance||p.ship.hp>=p.ship.stats.hp*.5||(p.heavy&&!p.ship.critical))){
+          p.life=0;
+          continue;
+        }
         p.life-=dt;
         if(p.life<=0) continue;
         p.x+=p.vx*dt;

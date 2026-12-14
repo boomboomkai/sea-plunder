@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, VIEW, NAV, FLEET, PAINT } from './config.js';
+import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, VIEW, NAV, FLEET, PAINT, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
 import { screenPosition, spriteIcon } from './vfx.js';
-import { playerStats,upgradeCost,validLevel } from './progression.js';
+import { playerStats,upgradeCost,equipmentLevels,equipmentKeys,makeShipInstance,cleanShipName } from './progression.js';
 export { playerStats,upgradeCost } from './progression.js';
 
 export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
@@ -20,6 +20,61 @@ export function lootUnits(gold,count) {
 export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const {cargo}=data;
   const crates=[],free=[],deliveries=[];
+  const claims=new Map();
+  const pendingFlagship=()=>deliveries.filter(crate=>!crate.owner).map(crate=>crate.value);
+  const unloadOwners=()=>[data.activeInstanceId,...data.escorts.filter(Boolean)];
+  const nextHold=()=>cargo.length?'':unloadOwners().find(id=>data.fleet[id].cargo.length);
+  const hasCargo=()=>nextHold()!==undefined||deliveries.length>0;
+
+  function saveState(){
+    if(!deliveries.length) return data;
+    const fleet={...data.fleet};
+    for(const owner of new Set(deliveries.map(crate=>crate.owner).filter(Boolean))){
+      const values=deliveries.filter(crate=>crate.owner===owner).map(crate=>crate.value);
+      fleet[owner]={...fleet[owner],cargo:[...values,...fleet[owner].cargo]};
+    }
+    return {...data,fleet,cargo:[...pendingFlagship(),...cargo]};
+  }
+
+  function canSalvage(ship){
+    return ship.deadAt===null&&ship.hp>0&&ship.instance.cargo.length+
+      deliveries.filter(crate=>crate.owner===ship.escortId).length<ship.stats.cargo;
+  }
+  function releaseSalvage(ship){
+    for(const [wreck,claim] of claims) if(claim.ship===ship) claims.delete(wreck);
+  }
+  function salvageTargets(t,eligible){
+    const targets=new Map();
+    if(!eligible.size){claims.clear();return targets;}
+    const available=crates.filter(crate=>crate.wreck&&t>=crate.ready&&t<crate.expires&&
+      Math.hypot(crate.x-player.x,crate.z-player.z)<=FOLLOW.salvageRange);
+    function nearest(ship,predicate){
+      let best=null,gap=Infinity;
+      for(const crate of available){
+        if(!predicate(crate.wreck)) continue;
+        const distance=Math.hypot(crate.x-ship.x,crate.z-ship.z);
+        if(distance<gap){best=crate;gap=distance;}
+      }
+      return best;
+    }
+    for(const [wreck,claim] of claims){
+      const target=eligible.has(claim.ship)&&canSalvage(claim.ship)&&nearest(claim.ship,key=>key===wreck);
+      if(target&&t<claim.until){targets.set(claim.ship,target);continue;}
+      claims.delete(wreck);
+      if(target){
+        wreck.timedOut=claim.ship;
+        wreck.retryAt=t+FOLLOW.claimTimeout;
+      }
+    }
+    for(const ship of eligible){
+      if(targets.has(ship)||!canSalvage(ship)) continue;
+      const target=nearest(ship,wreck=>!claims.has(wreck)&&(wreck.timedOut!==ship||t>=wreck.retryAt));
+      if(!target) continue;
+      claims.set(target.wreck,{ship,until:t+FOLLOW.claimTimeout});
+      targets.set(ship,target);
+    }
+    return targets;
+  }
   const cube=new THREE.BoxGeometry();
   const wood=new THREE.MeshStandardMaterial({color:0xa46036,flatShading:true});
   const rareWood=new THREE.MeshStandardMaterial({color:0x783bb2,flatShading:true});
@@ -80,11 +135,12 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     free.push(crate);
   }
   function drop(values,x,z,t,recovery=false,rare=false) {
+    const wreck=recovery?null:{};
     for(let i=0;i<values.length;i++){
       const crate=piece(rare);
       const angle=i*TAU/Math.max(values.length,1)+t;
       const r=PORT.crateScatter*(.45+.55*(i%3)/2);
-      Object.assign(crate,{x:x+Math.cos(angle)*r,z:z+Math.sin(angle)*r,value:values[i],recovery,ready:t+.8,expires:t+PORT.crateLife,glint:t+i*.15,angle});
+      Object.assign(crate,{x:x+Math.cos(angle)*r,z:z+Math.sin(angle)*r,value:values[i],recovery,wreck,ready:t+.8,expires:t+PORT.crateLife,glint:t+i*.15,angle});
       crate.mesh.position.set(crate.x,waveHeight(crate.x,crate.z,t)+WORLD.bob,crate.z);
       crate.mesh.visible=true;
       crates.push(crate);
@@ -100,74 +156,124 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     }
     if(gems>0&&trackGems) fx.event('gems',gems);
   }
-  const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-deliveries.length);
+  const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-pendingFlagship().length);
   function load(values,x,z,t) {
     const fit=Math.min(values.length,freeSpace());
     for(let i=0;i<fit;i++) cargo.push(values[i]);
     if(fit<values.length) drop(values.slice(fit),x,z,t);
   }
-  function setLevels(levels) {
-    const previous=player.stats;
-    for(let i=0;i<data.levels.length;i++) data.levels[i]=validLevel(levels[i]);
-    player.stats=playerStats(data.levels,data.activeShip);
-    if(player.deadAt===null) player.hp=Math.min(player.stats.hp,Math.max(1,player.hp+player.stats.hp-previous.hp));
+  function setLevels(levels,id=data.activeInstanceId) {
+    const record=data.fleet[id];
+    record.hp=id===data.activeInstanceId?player.hp:record.hp;
+    record.levels=equipmentLevels(levels);
+    const stats=playerStats(record.levels,record.type);
+    // Keep current HP when equipment raises the maximum.
+    record.hp=Math.min(stats.hp,record.hp);
+    if(id===data.activeInstanceId){
+      player.stats=stats;
+      player.hp=record.hp;
+    }
+    fx.fleetChanged?.();
   }
 
-  const atYard=()=>player.deadAt===null&&Math.hypot(player.vx,player.vz)<PORT.speed&&isNear(player.x,player.z,PORT.yard);
+  const docked=point=>player.deadAt===null&&Math.hypot(player.vx,player.vz)<PORT.speed&&isNear(player.x,player.z,point);
+  const atUnload=()=>docked(PORT.unload);
+  const atYard=()=>docked(PORT.yard)||atUnload();
   function refreshShip(){
-    player.style={...player.style,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeShip].paint)};
+    player.style={...player.style,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)};
     player.setTier(FLEET[data.activeShip].tier);
   }
-  function buyShip(id) {
-    const spec=Object.hasOwn(FLEET,id)?FLEET[id]:null;
-    if(!spec||Object.hasOwn(data.fleet,id)||!atYard()||!shipUnlocked(data,spec)||data.gold<spec.gold||data.gems<spec.gems) return false;
-    data.gold-=spec.gold;
+  const shipPrice=type=>{
+    const spec=FLEET[type];
+    return (Object.hasOwn(data.fleet,type)?spec?.duplicateGold:undefined)??spec?.gold;
+  };
+  function buyShip(type) {
+    const spec=Object.hasOwn(FLEET,type)?FLEET[type]:null;
+    if(!spec||!atYard()||!shipUnlocked(data,spec)||data.gold<shipPrice(type)||data.gems<spec.gems) return false;
+    let number=1,id=type;
+    while(Object.hasOwn(data.fleet,id)) id=type+'-'+(++number);
+    data.gold-=shipPrice(type);
     data.gems-=spec.gems;
-    data.fleet[id]={levels:P.baseCosts.map(()=>1),paint:{}};
+    data.fleet[id]=makeShipInstance(type,id);
+    data.escorts.length=Math.max(data.escorts.length,1+data.fleetTech);
+    for(let slot=0;slot<data.escorts.length;slot++) data.escorts[slot]??=null;
     fx.fleetChanged?.();
     fx.sound('ship_buy');
     fx.event();
-    return true;
+    return id;
   }
   function switchShip(id) {
-    if(!Object.hasOwn(data.fleet,id)||data.activeShip===id||!atYard()||data.escortRecovery[id]>data.stats.time) return false;
-    if(cargo.length+deliveries.length>playerStats(data.fleet[id].levels,id).cargo) return false;
-    const health=player.hp/player.stats.hp;
+    if(!Object.hasOwn(data.fleet,id)||data.activeInstanceId===id||!atYard()) return false;
+    const record=data.fleet[id],stats=playerStats(record.levels,record.type);
+    if(cargo.length+pendingFlagship().length>stats.cargo) return false;
+    data.fleet[data.activeInstanceId].hp=player.hp;
     const slot=data.escorts.indexOf(id);
-    if(slot>=0) data.escorts[slot]=data.activeShip;
-    data.activeShip=id;
-    data.levels=data.fleet[id].levels;
-    player.stats=playerStats(data.levels,id);
-    player.hp=health*player.stats.hp;
+    if(slot>=0) data.escorts[slot]=data.activeInstanceId;
+    data.activeInstanceId=id;
+    player.stats=stats;
+    player.instance=record;
+    player.hp=record.hp;
     fx.fleetChanged?.();
     player.broadsides.forEach(side=>{side.queue=null;});
     refreshShip();
     fx.event();
     return true;
   }
+  function rename(id,name) {
+    if(!Object.hasOwn(data.fleet,id)) return false;
+    const record=data.fleet[id];
+    record.name=cleanShipName(name,record.type,id);
+    fx.save();
+    return true;
+  }
   function applyPaint(id,zone,index) {
     if(!Object.hasOwn(data.fleet,id)||!Object.hasOwn(PAINT,zone)||!Number.isInteger(index)||!PAINT[zone].colors[index]) return false;
     data.fleet[id].paint[zone]=index;
-    if(id===data.activeShip) refreshShip();
+    if(id===data.activeInstanceId) refreshShip();
     fx.fleetChanged?.();
     fx.sound('paint_apply');
     fx.save();
     return true;
   }
-  function upgrade(index) {
-    const level=data.levels[index];
+  function upgrade(index,id=data.activeInstanceId) {
+    if(!Object.hasOwn(data.fleet,id)) return false;
+    const record=data.fleet[id],level=record.levels[equipmentKeys[index]];
     if(!level||level>=P.maxLevel) return false;
-    const cost=upgradeCost(index,level,data.activeShip);
+    const cost=upgradeCost(index,level,record.type);
     if(data.gold<cost) return false;
     data.gold-=cost;
-    const levels=data.levels.slice();
-    levels[index]++;
-    setLevels(levels);
+    const levels={...record.levels,[equipmentKeys[index]]:level+1};
+    setLevels(levels,id);
     fx.sound('upgrade');
     fx.upgraded();
-    if(player.deadAt===null&&isNear(player.x,player.z,PORT.yard)) fx.event('upgrade',1);
+    if(atYard()) fx.event('upgrade',1);
     else fx.event();
     return true;
+  }
+  const repairOrder=()=>[...new Set([data.activeInstanceId,...data.escorts.filter(Boolean),...Object.keys(data.fleet)])];
+  function repairCost(id){
+    const record=data.fleet[id];
+    const hp=id===data.activeInstanceId?player.hp:record.hp;
+    const missing=Math.max(0,playerStats(record.levels,record.type).hp-hp);
+    return Math.ceil(missing*REPAIR.goldPerHp);
+  }
+  function repair(id){
+    if(!atYard()||(id!==undefined&&!Object.hasOwn(data.fleet,id))) return false;
+    let repaired=false;
+    for(const key of id===undefined?repairOrder():[id]){
+      const cost=repairCost(key);
+      if(!cost||cost>data.gold) continue;
+      const record=data.fleet[key];
+      data.gold-=cost;
+      record.hp=playerStats(record.levels,record.type).hp;
+      if(key===data.activeInstanceId) player.hp=record.hp;
+      repaired=true;
+    }
+    if(repaired){
+      fx.sound('ship_repair');
+      fx.save();
+    }
+    return repaired;
   }
   function warn(t) {
     if(t-fullAt>=PORT.fullRepeat){
@@ -176,9 +282,10 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     }
   }
   function isNear(x,z,[cx,cz]) { return Math.hypot(x-cx,z-cz)<=PORT.radius; }
-  function beginDelivery(t) {
+  function beginDelivery(t,owner) {
+    const hold=owner?data.fleet[owner].cargo:cargo;
     const crate=piece();
-    Object.assign(crate,{x:player.x,z:player.z,y:player.root.position.y+.9,value:cargo.shift(),start:t});
+    Object.assign(crate,{x:player.x,z:player.z,y:player.root.position.y+.9,owner,value:hold.shift(),start:t});
     crate.mesh.visible=true;
     deliveries.push(crate);
   }
@@ -187,12 +294,15 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       const value=batch;
       batch=0;
       fx.event('batch',value);
+      if(!hasCargo()) fx.unloaded?.();
     }
   }
 
   return {
-    credit,drop,load,setLevels,upgrade,atYard,buyShip,switchShip,applyPaint,refreshShip,
-    get pendingCargo(){return deliveries.map(crate=>crate.value);},
+    credit,drop,load,setLevels,upgrade,atYard,atUnload,buyShip,shipPrice,switchShip,rename,applyPaint,refreshShip,repair,repairCost,
+    totalRepairCost:()=>repairOrder().reduce((total,id)=>total+repairCost(id),0),
+    get pendingCargo(){return pendingFlagship();},
+    hasCargo,saveState,salvageTargets,releaseSalvage,
     get chestSites(){return floats;},
     get floatingCrates(){return crates;},
     nearestPickup(t){
@@ -206,26 +316,18 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       return nearest;
     },
     get recoveryCrates(){return crates.filter(crate=>crate.recovery);},
-    onDeath(t){
-      cargo.sort((a,b)=>b-a);
-      const lost=Math.floor(cargo.length*P.cargoLoss);
-      drop(cargo.splice(cargo.length-lost),player.x,player.z,t,true);
-      fx.save();
-    },
     step(t,dt) {
       const live=player.deadAt===null;
-      const repair=inHarbor(player)?PORT.repair:!player.noRegen&&t-player.lastDamageAt>=P.regenDelay?P.regenRate:0;
-      if(live&&repair) player.hp=Math.min(player.stats.hp,player.hp+player.stats.hp*repair*dt);
-      player.regenerating=live&&repair>0&&player.hp<player.stats.hp;
       const speed=Math.hypot(player.vx,player.vz);
       unloading=live&&speed<PORT.speed&&isNear(player.x,player.z,PORT.unload);
       const atYard=live&&speed<PORT.speed&&isNear(player.x,player.z,PORT.yard);
       if(atYard&&!wasInYard) fx.yard();
       wasInYard=atYard;
-      if(unloading&&cargo.length){
+      const owner=unloading?nextHold():undefined;
+      if(owner!==undefined){
         if(t>=nextUnload){
           nextUnload=t+PORT.unloadStep;
-          beginDelivery(t);
+          beginDelivery(t,owner);
         }
       } else nextUnload=t;
 
@@ -241,7 +343,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         batch+=crate.value;
         vfx.damage({x,z,root:{position:{y}}},crate.value,'loot');
         fx.sound('unload');
-        if(!cargo.length) unloading=false;
+        if(nextHold()===undefined) unloading=false;
         fx.stat('unloadCrates');
         fx.event('unload',crate.value);
       }
@@ -269,10 +371,23 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         const crate=crates[i],{x,z}=crate;
         const close=Math.hypot(player.x-x,player.z-z);
         const picked=live&&t>=crate.ready&&t<crate.expires&&close<player.radius+PORT.pickup&&freeSpace()>0;
-        if(picked||t>=crate.expires){
+        const escort=crate.wreck&&claims.get(crate.wreck)?.ship;
+        const salvaged=!picked&&live&&data.fleetSalvage&&escort&&canSalvage(escort)&&
+          t>=crate.ready&&t<crate.expires&&Math.hypot(escort.x-x,escort.z-z)<escort.radius+PORT.pickup;
+        if(picked||salvaged||t>=crate.expires){
           crates.splice(i,1);
           release(crate);
-          if(picked){cargo.push(crate.value);fx.sound('pickup');fx.stat('pickup');fx.save();}
+          if(claims.has(crate.wreck)&&!crates.some(other=>other.wreck===crate.wreck)) claims.delete(crate.wreck);
+          if(picked||salvaged){
+            (picked?cargo:escort.instance.cargo).push(crate.value);
+            if(picked) fx.sound('pickup');
+            else {
+              fx.sound('salvage_grab',close,FOLLOW.salvageVolume);
+              if(!canSalvage(escort)) releaseSalvage(escort);
+            }
+            fx.stat('pickup');
+            fx.save();
+          }
           continue;
         }
         crate.mesh.visible=close<VIEW.visibleDistance;

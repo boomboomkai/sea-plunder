@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT } from './config.js';
+import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
@@ -65,13 +65,15 @@ const hurtOverlay=get('hurt');
 
 const ocean=createOcean(scene,collisionCircles),world=createWorld(scene);
 const player=new Ship(scene,{x:WORLD.start[0],z:WORLD.start[1],heading:WORLD.startHeading,tier:FLEET[data.activeShip].tier,stats:playerStats(data.levels,data.activeShip),
-  style:{...trophyStyle(data.eventClears),plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeShip].paint)},isPlayer:true});
+  style:{...trophyStyle(data.eventClears),plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)},isPlayer:true});
+player.instance=data.fleet[data.activeInstanceId];
 const vfx=createVfx(scene,overlay,feel);
 const enemies=createEnemies(scene,overlay,player,collisionCircles,vfx,data.unlocked);
 const ships=[player,...enemies.ships];
 const combatShips=[],extraTargets=[],fleetTargets=[];
 const visibleAt=(x,z)=>!!screenPosition(camera,x,1,z);
 const focus=new THREE.Vector2(player.x,player.z);
+let lastYardAutoOpen=-Infinity;
 let active=false,started=false,saving=true,now=0,seaTime=0,lastFrame,fps=60,lastSave=0;
 const FALLBACK_FPS=24,FALLBACK_DURATION=8;
 let verySlow=0,adaptiveFallback=false,disableRain=false;
@@ -92,8 +94,7 @@ function hitstop(){
 
 function save(){
   if(!started||!saving) return;
-  const pending=economy.pendingCargo;
-  writeSave(pending.length?{...data,cargo:[...pending,...data.cargo]}:data);
+  writeSave(economy.saveState());
   lastSave=now;
 }
 
@@ -118,7 +119,6 @@ function progress(type,value){
 function bossDown(){
   if(data.bossDefeated) return;
   data.bossDefeated=true;
-  if(player.deadAt===null) player.hp=player.stats.hp;
   const {gold,gems}=BOUNTY;
   economy.credit(gold,gems);
   ui.reward({gold,gems});
@@ -148,6 +148,17 @@ const fx={
     if(heavy) hitstop();
   },
   goldGained:()=>ui.goldGained(),
+  unloaded(){
+    const allowed=()=>active&&!document.hidden&&ui.mode==='play'&&economy.atUnload()&&!endless.active&&!events.activeBoss()&&
+      (data.tutorial===TUTORIAL.upgrade||data.tutorial===TUTORIAL.done)&&
+      performance.now()-lastYardAutoOpen>=REPAIR.openCooldown*1000;
+    if(!allowed()) return;
+    setTimeout(()=>{
+      if(!allowed()||economy.hasCargo()) return;
+      ui.openAfterUnload();
+      lastYardAutoOpen=performance.now();
+    },REPAIR.openDelay*1000);
+  },
   attacked(actor,t){
     const type=actor instanceof Ship?'ship':'monster';
     if(!targetIds.has(actor)) targetIds.set(actor,++nextTargetId);
@@ -156,11 +167,6 @@ const fx={
   damaged(actor,t){lastDamaged={actor,life:actor.life,t};},
   fleetChanged:()=>fleet.invalidate(),
   sunk(ship,byEscort=false){
-    if(ship.friendlyEscort){
-      fleet.lost(ship);
-      vfx.emit('splash',ship.x,ship.root.position.y,ship.z);
-      return;
-    }
     if(ship!==player){
       if(byEscort&&ship.enemyType&&!ship.endless){
         const {gold,gems,cargo}=ship.loot;
@@ -184,11 +190,6 @@ const fx={
       }
       return;
     }
-    pilot.reset();
-    economy.onDeath(now);
-    audio.play('sink');
-    vfx.emit('splash',player.x,player.root.position.y,player.z);
-    ui.toast('船艦沉沒！一半貨物散落海面',now);
   },
   boarded(type,level){
     retention.record('boarded');
@@ -295,7 +296,7 @@ const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,ene
 const exploration=createExploration(data);
 const fleet=createFleet(scene,overlay,player,data,collisionCircles,camera,{
   atYard:economy.atYard,save,sound:audio.play,remove(ship){combat.removeShips([ship]);}
-});
+},economy);
 const minimap=createMinimap(get('minimap'),{player,data,ships,escorts:fleet.ships,monsters,events,endless,gates,economy,navigation,exploration});
 const drawChart=createChart(get('chart-canvas'),get('chart-progress'),{player,data,gates,navigation,events,endless,exploration,escorts:fleet.ships});
 const dailyPanel=get('daily-panel');
@@ -315,7 +316,7 @@ const pilot=createAutopilot({
     }};
   },
   boundary:()=>ENEMIES.zones[data.unlocked.filter(Boolean).length].max,
-  unloaded:()=>data.cargo.length===0&&economy.pendingCargo.length===0,
+  unloaded:()=>!economy.hasCargo(),
   setSail(sail){player.setSail(sail);joystick.updateSails();},
   sound:audio.play
 });
@@ -503,15 +504,10 @@ function simulate(dt){
   now+=dt;
   data.stats.time+=dt;
   spawnBoss();
-  if(player.deadAt!==null&&now-player.deadAt>=PLAYER.respawn){
-    player.reset(...WORLD.start,WORLD.startHeading);
-    player.wake.clear();
-    focus.set(player.x,player.z);
-    ui.toast('船艦沉沒！一半貨物散落海面',now);
-  }
   if(isAutopilot()&&joystick.isSteering()) pilot.stop();
   const steering=pilot.update(now,navigation.questTarget);
-  player.move(debugSteering??steering??joystick.read(dt),dt);
+  const manual=joystick.read(dt);
+  player.move(debugSteering??steering??manual,dt);
   fleet.sync();
   combatShips.length=0;
   extraTargets.length=0;
@@ -538,7 +534,7 @@ function simulate(dt){
   seaFog.step(now,dt,endless.active);
   monsters.step(now,dt,endless.active);
   combat.update(combatShips,now,extraTargets);
-  if(player.deadAt!==null) endless.sunk();
+  if(player.hp===0&&endless.active) endless.sunk();
   events.step(now,dt);
   if(debugEvent&&!events.state(now).boss) debugEvent=false;
   if(!endless.active) boarding.step(now,dt);
@@ -552,7 +548,6 @@ function simulate(dt){
   }
   if(data.quest.index>=QUESTS.length&&!data.victorySeen&&now>=victoryAt&&player.deadAt===null){
     victoryAt=Infinity;
-    player.hp=player.stats.hp;
     ui.victory();
     audio.jingle();
   }
@@ -620,7 +615,8 @@ function frame(stamp){
     }
   }
   positionCamera(title?real:dt,real);
-  fleet.render(now,seaTime,dt,weather.night);
+  fleet.render(now,seaTime,dt,weather.night,(ship,t)=>vfx.shipDamage(ship,t));
+  if(!title&&player.root.visible) vfx.shipDamage(player,now);
   const nearHarbor=inHarbor(player)||Math.hypot(player.x,player.z)<ENEMIES.zones[0].min+WEATHER.harborPadding;
   audio.setAmbience(special?'storm':nearHarbor?'harbor':weather.wet?'storm':'sea');
   audio.setMusic(title?'title':(endless.active||events.activeBoss())?'event'
@@ -660,7 +656,8 @@ if(debug){
       const {index,title,progress,goal,key}=quests.snapshot();
       return {
         player:{x,z,hp,heading,vx,vz,sail:player.sail,maxHp:stats.hp,speed:Math.hypot(vx,vz),cargo:data.cargo.length,cargoMax:stats.cargo,levels:data.levels.slice(),tier},
-        gold:data.gold,gems:data.gems,activeShip:data.activeShip,ownedShips:Object.keys(data.fleet),escorts:data.escorts.slice(),fleetTech:data.fleetTech,quest:{index,title,progress,goal,key},unlocked:data.unlocked.slice(),
+        gold:data.gold,gems:data.gems,activeShip:data.activeShip,activeInstanceId:data.activeInstanceId,ownedShips:Object.keys(data.fleet),
+        shipInstances:structuredClone(Object.values(data.fleet)),escorts:data.escorts.slice(),fleetTech:data.fleetTech,fleetSalvage:data.fleetSalvage,quest:{index,title,progress,goal,key},unlocked:data.unlocked.slice(),
         enemies:enemies.brains.map(({type,level,ship})=>({type,level,x:ship.x,z:ship.z,hp:ship.hp,maxHp:ship.stats.hp,radius:ship.radius,crippled:ship.disabled,dead:ship.deadAt!==null})),fps,
         monsterKills:data.stats.monsters,stats:{...data.stats},tutorial:data.tutorial,
         achievements:{...data.achievements},daily:structuredClone(data.daily),endless:endless.state(now),
@@ -706,6 +703,12 @@ if(debug){
       progress();
       return true;
     },
+    damagePlayer(amount){
+      if(!Number.isFinite(amount)) return false;
+      const hit=player.hit(amount,now);
+      if(hit) save();
+      return hit;
+    },
     damageNearest(fraction){
       if(!Number.isFinite(fraction)||fraction<=0) return false;
       let nearest=null,range=Infinity;
@@ -718,7 +721,7 @@ if(debug){
     },
     timeScale(value){if(Number.isFinite(value)) timeScale=Math.min(FLOW.debugScale,Math.max(0,value));},
     upgrade:i=>economy.upgrade(i),unlockGate:()=>gates.unlock(),
-    buyShip:economy.buyShip,switchShip:economy.switchShip,isAutopilot,assignEscort:fleet.assign,upgradeFleet:fleet.upgrade,
+    buyShip:type=>!!economy.buyShip(type),switchShip:economy.switchShip,isAutopilot,assignEscort:fleet.assign,upgradeFleet:fleet.upgrade,
     steer(heading,throttle=1){
       if(heading==null){debugSteering=null;joystick.setEnabled(active&&!document.hidden);return;}
       const sail=SAIL.speeds.findIndex(speed=>throttle>=speed);

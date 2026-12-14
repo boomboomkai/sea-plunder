@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ENEMIES, GATES, QUESTS, ENDLESS, CHAPTERS, TAU, VIEW, WORLD } from './config.js';
 import { waveHeight } from './ocean.js';
-import { totalRank } from './progression.js';
+import { levelList,totalRank } from './progression.js';
 
 export function createQuests(data,onReward) {
   const quest=data.quest;
@@ -19,16 +19,18 @@ export function createQuests(data,onReward) {
     for(let i=0;i<=QUESTS.length;i++){
       const [title,key,goal,gold,gems]=definition();
       if(key==='galleon'&&!data.unlocked[1]) return;
-      if(key.startsWith('ship:')) quest.progress=Number(Object.hasOwn(data.fleet,key.slice(5)));
-      else if(key==='total') quest.progress=Math.max(...Object.entries(data.fleet).map(([id,{levels}])=>totalRank(id,levels)));
+      const owned=Object.values(data.fleet);
+      if(key.startsWith('ship:')) quest.progress=Number(owned.some(ship=>ship.type===key.slice(5)));
+      else if(key==='total') quest.progress=Math.max(...owned.map(({type,levels})=>totalRank(type,levels)));
       else if(key==='cannon'||key==='cargo'){
-        const level=data.fleet.sloop.levels[key==='cannon'?1:2];
+        const level=Math.max(0,...owned.filter(ship=>ship.type==='sloop').map(ship=>ship.levels[key]));
         quest.progress=Math.max(level,quest.legacy?.[quest.index]??0);
       }
       else if(key==='gate') quest.progress=data.unlocked[goal-1]?goal:0;
       else if(key==='twoStats'||key==='threeStats'){
-        const ship=data.fleet[key==='twoStats'?'galleon':'brig'];
-        quest.progress=ship?.levels.slice().sort((a,b)=>b-a)[key==='twoStats'?1:2]??0;
+        const type=key==='twoStats'?'galleon':'brig';
+        quest.progress=Math.max(0,...owned.filter(ship=>ship.type===type).map(ship=>
+          levelList(ship.levels).sort((a,b)=>b-a)[key==='twoStats'?1:2]));
       } else if(type===key) quest.progress=key==='batch'?Math.max(value,quest.progress):quest.progress+value;
       if(quest.progress<goal) return;
       const chapter=chapterAt(quest.index);

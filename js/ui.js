@@ -1,6 +1,6 @@
 import { CHAPTERS, QUESTS, ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
 import { canAffordUpgrade } from './economy.js';
-import { playerStats, totalRank, upgradeCost } from './progression.js';
+import { playerStats, totalRank, upgradeCost, levelList } from './progression.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
@@ -55,6 +55,28 @@ function statChips(stats,next,index){
 export function createUI(data,player,quests,gates,actions,hadSave) {
   const menu=get('menu'),title=get('title-screen'),hud=get('game-hud'),start=get('start');
   const content=get('game-content'),chartButton=get('chart-open'),questButton=get('quest-open');
+  const drawer=get('hud-drawer'),drawerTab=get('drawer-tab'),drawerMenu=get('drawer-menu');
+  function drawerLabel(){
+    const hasNotification=drawerMenu.querySelector('.notification-dot:not([hidden])');
+    const label=data.settings.drawerOpen?'收合選單':hasNotification?'展開選單，有新通知':'展開選單';
+    if(drawerTab.getAttribute('aria-label')!==label) drawerTab.setAttribute('aria-label',label);
+  }
+  function setDrawer(open){
+    if(!open&&drawerMenu.contains(document.activeElement)) drawerTab.focus({preventScroll:true});
+    drawer.toggleAttribute('data-open',open);
+    drawerMenu.inert=!open;
+    drawerTab.setAttribute('aria-expanded',String(open));
+    drawerTab.firstElementChild.textContent=open?'▶':'◀';
+    const changed=data.settings.drawerOpen!==open;
+    data.settings.drawerOpen=open;
+    drawerLabel();
+    if(changed) actions.save();
+  }
+  setDrawer(data.settings.drawerOpen);
+  drawerTab.addEventListener('click',()=>setDrawer(!data.settings.drawerOpen));
+  document.addEventListener('pointerdown',event=>{
+    if(data.settings.drawerOpen&&!drawer.contains(event.target)) setDrawer(false);
+  },true);
   const questLog=get('quest-log-content');
   const overlay=get('full-callout'),message=get('message'),hint=get('hint');
   const upgradeButton=get('upgrade-open'),goldWallet=get('gold-wallet');
@@ -81,7 +103,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     const title=card.querySelector('strong'),pips=card.querySelector('.pips'),stats=card.querySelector('small'),button=card.querySelector('button');
     const levels=Array.from({length:PLAYER.maxLevel},()=>pips.appendChild(document.createElement('i')));
     button.addEventListener('click',()=>{
-      if(actions.upgrade(index)){
+      if(actions.upgrade(index,shipyard.selection().instanceId)){
         refreshUpgrade();
       }
     });
@@ -94,13 +116,18 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   start.textContent=hadSave?'繼續航行':'開始航行';
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
-  const shipyard=createShipyard(data,actions.shipyard,close,actions.fleet);
+  const shipyard=createShipyard(data,actions.shipyard,actions.fleet,refreshUpgrade);
   const orders=get('fleet-orders');
+  const salvageButton=get('fleet-salvage');
   const tacticButtons=orders.querySelectorAll('[data-tactic]');
   let shownTactic;
   function fleetOrder(tactic){
     if(mode==='play'&&!menu.open) actions.fleet.tactic(tactic);
   }
+  salvageButton.addEventListener('click',()=>{
+    if(mode==='play'&&!menu.open) actions.fleet.toggleSalvage();
+  });
+  let shownSalvage;
   for(const button of tacticButtons) button.addEventListener('click',()=>fleetOrder(button.dataset.tactic));
   window.addEventListener('keydown',event=>{
     if(event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
@@ -108,17 +135,19 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     fleetOrder(FLEET_TACTICS[(FLEET_TACTICS.indexOf(data.fleetTactic)+1)%FLEET_TACTICS.length]);
   });
   function refreshUpgrade(){
-    get('upgrade-total').textContent=`${shipyard.activeName()}・裝備總階級 ${totalRank(data.activeShip,data.levels)}　・　金幣 ${coins.format(data.gold)}`;
+    const {name,type,levels:equipment}=shipyard.selection();
+    const loadout=levelList(equipment);
+    get('upgrade-total').textContent=`${name}・裝備總階級 ${totalRank(type,equipment)}　・　金幣 ${coins.format(data.gold)}`;
     cards.forEach(({name,title,levels,stats,button},i)=>{
-      const level=data.levels[i],max=level>=PLAYER.maxLevel;
-      const nextLevels=data.levels.slice();
+      const level=loadout[i],max=level>=PLAYER.maxLevel;
+      const nextLevels=loadout.slice();
       nextLevels[i]++;
       title.textContent=`${name} Lv.${level} / ${PLAYER.maxLevel}`;
       levels.forEach((pip,j)=>pip.classList.toggle('active',j<level));
-      const current=player.stats;
-      stats.innerHTML=statChips(current,max?current:playerStats(nextLevels,data.activeShip),i);
-      if(max&&data.activeShip!==fleetTypes.at(-1)) stats.append(' 購買下一艘船可繼續變強');
-      const cost=upgradeCost(i,level,data.activeShip);
+      const current=playerStats(loadout,type);
+      stats.innerHTML=statChips(current,max?current:playerStats(nextLevels,type),i);
+      if(max&&type!==fleetTypes.at(-1)) stats.append(' 購買下一艘船可繼續變強');
+      const cost=upgradeCost(i,level,type);
       button.classList.toggle('maxed',max);
       button.lastElementChild.textContent=max?'已滿級':priceText(cost);
       button.disabled=max||data.gold<cost;
@@ -143,6 +172,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   function refreshDaily(){
     const {login,bonus,tasks}=retention.marks(),available=login||bonus||tasks;
     get('daily-dot').hidden=!available;
+    drawerLabel();
     const label=available?'每日，有獎勵可領取':'每日';
     if(dailyButton.getAttribute('aria-label')!==label) dailyButton.setAttribute('aria-label',label);
     if(dailyPanel.hidden) return;
@@ -174,13 +204,13 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     }
   }
   function showDaily(open){
-    if(open) retention.rollDay();
+    if(open){setDrawer(false);retention.rollDay();}
     const restoreFocus=dailyPanel.contains(document.activeElement);
     dailyPanel.hidden=!open;
     dailyButton.setAttribute('aria-expanded',String(open));
     refreshDaily();
     if(open) get('daily-close').focus();
-    else if(restoreFocus) dailyButton.focus();
+    else if(restoreFocus) drawerTab.focus({preventScroll:true});
   }
   function settings(){
     const s=data.settings;
@@ -191,6 +221,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     }
     get('quality').value=s.quality;
     get('control-mode').value=s.controlMode;
+    sensitivity.disabled=s.controlMode!=='joystick';
     sensitivity.value=s.sensitivity;
     get('sensitivity-value').textContent=Math.round(s.sensitivity*100)+'％';
     get('fps').hidden=!s.showFps;
@@ -234,6 +265,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     questLog.scrollTop=0;
   }
   function open(next){
+    setDrawer(false);
     if(!menu.open) focusBefore=document.activeElement;
     mode=next;
     menu.classList.toggle('chart-panel',next==='chart');
@@ -242,13 +274,13 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get('menu-title').textContent=titles[next];
     for(const key of Object.keys(titles)) get(`${key}-content`).hidden=key!==next;
     get('close-menu').hidden=next==='victory';
+    get('yard-depart').hidden=next!=='upgrade';
     hint.hidden=true;
     if(!dailyPanel.hidden) showDaily(false);
     pop.hidden=true;
     get('tutorial-hand').hidden=true;
     if(next==='upgrade'){
       if(!data.upgradeHintSeen){data.upgradeHintSeen=true;actions.save();}
-      refreshUpgrade();
       shipyard.open();
     }
     if(next==='pause'){
@@ -276,11 +308,11 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(chart){
       menu.classList.remove('chart-panel');
       chartButton.setAttribute('aria-expanded','false');
-      chartButton.focus({preventScroll:true});
+      drawerTab.focus({preventScroll:true});
     }
     if(questLogOpen){
       questButton.setAttribute('aria-expanded','false');
-      questButton.focus({preventScroll:true});
+      drawerTab.focus({preventScroll:true});
     }
   }
   function back(){
@@ -361,6 +393,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   questButton.addEventListener('click',()=>{if(mode==='play') open('quest-log');});
   get('menu-backdrop').addEventListener('click',()=>{if(mode==='chart'||mode==='quest-log') close();});
   get('pause').addEventListener('click',()=>open('pause'));
+  get('yard-depart').addEventListener('click',()=>{actions.click();close();});
   for(const id of ['upgrade-open','yard-upgrade']) get(id).addEventListener('click',()=>{
     yardUntil=0;
     open('upgrade');
@@ -480,11 +513,20 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
         {duration:UI.coinBounce*1000,easing:'ease-out'});
     },
     get mode(){return mode;},
+    openAfterUnload(){
+      shownGold=data.gold;
+      gold.textContent=money(shownGold);
+      open('upgrade');
+    },
     renderShipyard:shipyard.render,
     yard(t){yardUntil=t+FLOW.introHint;},
     update(t,dt,camera,fps){
       if(mode!=='play') return;
       orders.hidden=!data.escorts.some(Boolean);
+      if(shownSalvage!==data.fleetSalvage){
+        shownSalvage=data.fleetSalvage;
+        salvageButton.setAttribute('aria-pressed',String(shownSalvage));
+      }
       if(shownTactic!==data.fleetTactic){
         shownTactic=data.fleetTactic;
         for(const button of tacticButtons) button.setAttribute('aria-pressed',String(button.dataset.tactic===shownTactic));
@@ -522,7 +564,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
         if(endlessAction.textContent!==action) endlessAction.textContent=action;
       }
       const maxHp=player.stats.hp,maxCargo=player.stats.cargo;
-      get('hp-regen').hidden=!player.regenerating;
+      get('hp-critical').hidden=!player.critical;
+      hp.hidden=player.critical;
       const affordable=canAffordUpgrade(data);
       upgradeButton.classList.toggle('affordable',affordable);
       get('hp-fill').style.width=`${player.hp/maxHp*100}%`;
@@ -591,9 +634,13 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       }
       yardCard.hidden=t>=yardUntil||gate||Math.hypot(player.x-PORT.yard[0],player.z-PORT.yard[1])>PORT.radius;
       hint.hidden=data.tutorial>=tutorial.length||menu.open||player.deadAt!==null||endless.active;
-      get('tutorial-hand').hidden=hint.hidden||data.tutorial!==TUTORIAL.sail||dragged;
+      const hand=get('tutorial-hand');
+      hand.hidden=hint.hidden||data.tutorial!==TUTORIAL.sail||dragged;
+      hand.toggleAttribute('data-wheel',data.settings.controlMode==='wheel');
       const upgrading=data.tutorial===TUTORIAL.upgrade;
-      upgradeButton.classList.toggle('tutorial-target',!hint.hidden&&upgrading&&affordable);
+      const showUpgrade=!hint.hidden&&upgrading&&affordable;
+      upgradeButton.classList.toggle('tutorial-target',showUpgrade&&data.settings.drawerOpen);
+      drawerTab.classList.toggle('tutorial-target',showUpgrade&&!data.settings.drawerOpen);
       const coach=data.tutorial===TUTORIAL.sail?
         `${TUTORIAL_GUIDE.sailHints[data.settings.controlMode]}，${tutorial[TUTORIAL.sail]}`:upgrading&&!affordable?TUTORIAL_GUIDE.earnUpgrade:tutorial[data.tutorial]??'';
       if(hint.lastElementChild.textContent!==coach) hint.lastElementChild.textContent=coach;

@@ -171,7 +171,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     return ship;
   }
   function start(name,t){
-    if(fight||!EVENT_KEYS.includes(name)||remaining(name,t)>0) return false;
+    if(fight||player.hp===0||!EVENT_KEYS.includes(name)||remaining(name,t)>0) return false;
     form(name,t);
     root.visible=false;
     const s=E[name];
@@ -274,8 +274,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     if(!player.hit(damage,t)) return;
     vfx.damage(player,hp-player.hp);
     fx.hurt(hp-player.hp,true);
-    if(!alive(player)) fx.sunk(player);
-  }
+    }
   function circle(type,p,spec,t,from=null,owner=null){
     const mark=mesh(world,ring,warning,p.x-world.position.x,E.warningY,p.z-world.position.z,spec.radius,1,spec.radius);
     const projectile=from&&mesh(world,sphere,lavaMaterial,0,0,0,.63);
@@ -419,16 +418,15 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     }
   }
   function step(t,dt){
-    player.noRegen=!!fight; // no passive regen while an event fight is on
     if(fight){
       const s=E[key];
-      if(!alive(player)||distance(player,s)>E.leave){clear(t,false);return;}
+      if(player.hp===0||!alive(player)||distance(player,s)>E.leave){clear(t,false);return;}
       if(!alive(fight.boss)){clear(t,true);return;}
       if(ships.length) fleet(s,t,dt);
       if(key==='maelstrom') maelstrom(s,t,dt);
       if(key==='sovereign') sovereign(s,t,dt);
       advanceHazards(t);
-      if(!alive(player)) clear(t,false);
+      if(player.hp===0||!alive(player)) clear(t,false);
       return;
     }
     if(data.quest.index<E.unlockQuest&&totalRank(data.activeShip,data.levels)<E.unlockRank) return;
@@ -445,7 +443,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       if(next) cursor=(EVENT_KEYS.indexOf(next)+1)%EVENT_KEYS.length;
       else rotateAt=t+Math.min(...EVENT_KEYS.map(name=>remaining(name,t)));
     }
-    if(key&&alive(player)&&distance(player,E[key])<=E.start) start(key,t);
+    if(key&&player.hp>0&&alive(player)&&distance(player,E[key])<=E.start) start(key,t);
   }
   function render(t,dt,camera,night=0){
     marker.material.opacity=.22+.13*Math.sin(t*2.6);

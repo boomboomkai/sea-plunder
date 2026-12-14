@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHIP as S, WORLD, ENEMIES, SAIL, HANDLING as H } from './config.js';
+import { SHIP as S, WORLD, ENEMIES, SAIL, HANDLING as H, REPAIR } from './config.js';
 import { buildShip,disposeShip,update,buildAnchor } from './shipModel.js';
 import { fleetClearance } from './formation.js';
 import { waveHeight } from './ocean.js';
@@ -18,12 +18,13 @@ export function shipHandling(ship) {
 }
 
 export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)) {
-  const {turn,radius,thrust}=handling;
+  const {radius,thrust}=handling;
+  const turn=handling.turn*(input.turnBoost??1);
   const speed=Math.hypot(ship.vx,ship.vz), top=ship.stats.speed;
   const anchored=input.anchored;
   const efficiency=H.minSteer+(1-H.minSteer)*clamp(speed/(top*H.speedSteer),0,1);
   const pivot=clamp(1-speed/(top*H.pivotSpeed),0,1);
-  const limit=Math.min(turn*efficiency,Math.max(turn*H.minSteer*pivot,speed/radius));
+  const limit=Math.min(turn*efficiency,Math.max(turn*H.minSteer*pivot,speed/radius*(input.turnBoost??1)));
   const error=input.heading===undefined?0:angleDifference(input.heading,ship.heading);
   const rudder=input.rudder??clamp(error*H.headingResponse,-1,1);
   const yaw=rudder*limit*(anchored?H.anchorSteer:1);
@@ -41,9 +42,9 @@ export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)
     if(Math.hypot(forward,lateral)<H.stopSpeed) forward=lateral=0;
   } else {
     const alignment=input.align?Math.max(H.enemyAlignFloor,Math.cos(error)):1;
-    const target=top*input.throttle*alignment*(input.boost??1)*(ship.speedFactor??1);
+    const target=(input.cruiseSpeed??top)*input.throttle*alignment*(input.boost??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
     const drag=H.waterDrag/top;
-    forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*Math.max(0,target-forward))*dt;
+    forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*(input.thrustBoost??1)*Math.max(0,target-forward))*dt;
     lateral*=Math.exp(-H.lateralDrag*dt);
   }
   ship.vx=forward*sin+lateral*cos;
@@ -66,7 +67,7 @@ export class Ship {
   }
 
   reset(x,z,heading) {
-    Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,lastDamageAt:-Infinity,regenerating:false,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
+    Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,lastDamageAt:-Infinity,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
     this.life=(this.life??0)+1;
     this.fleetTarget=null;
     this.sail??=SAIL.initial;
@@ -168,13 +169,25 @@ export class Ship {
     return {x:this.x+cos*localX+sin*localZ,z:this.z-sin*localX+cos*localZ,y:this.root.position.y+S.pitch+this.width*.39,side};
   }
 
+  get hp(){return this.instance?.hp??this.health;}
+  set hp(value){
+    if(this.instance) this.instance.hp=value;
+    else this.health=value;
+  }
+  get critical(){return !!(this.isPlayer||this.friendlyEscort)&&this.hp===0;}
+
   hit(damage,t,fromEscort=false) {
-    if(this.deadAt!==null||this.disabled||damage<=0) return false;
+    if(this.deadAt!==null||this.disabled||this.critical||damage<=0) return false;
     const floor=this.isPlayer||this.friendlyEscort||this.eventShip||fromEscort?0:Math.floor(this.stats.hp*ENEMIES.cripple);
     this.hp=Math.max(Math.min(this.hp,floor),this.hp-damage);
     this.lastDamageAt=t;
     if(this.isPlayer) this.hitsTaken=(this.hitsTaken??0)+1;
-    if(this.hp===0){
+    if(this.critical){
+      for(const side of this.broadsides){
+        side.queue=null;
+        if(this.isPlayer&&side.ready>t) side.ready=t+(side.ready-t)*REPAIR.reload;
+      }
+    } else if(this.hp===0){
       this.deadAt=t;
       this.vx=this.vz=0;
     }

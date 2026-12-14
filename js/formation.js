@@ -1,4 +1,4 @@
-import { FLEET_ORDERS, WORLD } from './config.js';
+import { FLEET_ORDERS, FLEET_FOLLOW as F, WORLD } from './config.js';
 import { distance, clamp } from './math.js';
 
 const C=FLEET_ORDERS;
@@ -42,74 +42,118 @@ export function placeEscort(ship,origin,heading,circles,ships,visible,zone){
 }
 
 export function createFormationPilot(){
-  return {goal:{x:0,z:0},input:{heading:0,throttle:0,boost:1,align:true,anchored:false},next:0,stuckAt:0,x:0,z:0};
+  return {
+    goal:{x:0,z:0},slot:{x:0,z:0},input:{heading:0,throttle:0,align:true,anchored:false},
+    next:0,previousSlot:null,catchingUp:false,farSince:null,progressAt:0,progressGap:Infinity,
+    progressX:0,progressZ:0,sidewaysUntil:0
+  };
 }
 
-export function moveEscort(ship,leader,slot,formation,target,hold,pilot,t,dt,circles,ships,visible,zone){
-  if(t>=pilot.next){
-    pilot.next=t+C.tick;
-    const {goal,input}=pilot;
-    formationSlot(leader,slot,formation,goal);
-    const gap=distance(ship,goal);
-    if(Math.hypot(ship.x-pilot.x,ship.z-pilot.z)>=C.progressDistance||gap<C.arrival||hold){
-      pilot.stuckAt=t;pilot.x=ship.x;pilot.z=ship.z;
+export function moveEscort(ship,leader,slot,formation,target,hold,pilot,t,dt,circles,ships,visible,zone,salvage){
+  const position=formationSlot(leader,slot,formation,pilot.slot);
+  const sameSlot=pilot.previousSlot===formation;
+  pilot.previousSlot=formation;
+  const offsetX=position.x-leader.x,offsetZ=position.z-leader.z;
+  const slotVx=leader.vx+(sameSlot?(offsetX-pilot.offsetX)/dt:0);
+  const slotVz=leader.vz+(sameSlot?(offsetZ-pilot.offsetZ)/dt:0);
+  pilot.offsetX=offsetX;pilot.offsetZ=offsetZ;
+  const following=!target&&!salvage;
+  const slotGap=distance(ship,position);
+  const offscreen=following&&distance(ship,leader)>F.teleportDistance&&!visible?.(ship.x,ship.z);
+  pilot.farSince=offscreen?(pilot.farSince??t):null;
+  if(offscreen&&t-pilot.farSince>=F.teleportDelay){
+    const sin=Math.sin(leader.heading),cos=Math.cos(leader.heading);
+    const blocked=(x,z)=>(x-leader.x)*sin+(z-leader.z)*cos>=0||visible?.(x,z);
+    if(placeEscort(ship,position,leader.heading,circles,ships,blocked,zone)){
+      pilot.farSince=null;
+      pilot.progressGap=Infinity;
     }
-    if((distance(ship,leader)>C.recoveryDistance||t-pilot.stuckAt>C.stuckTime)&&
-      !visible?.(ship.x,ship.z)&&placeEscort(ship,goal,leader.heading,circles,ships,visible,zone)){
-      pilot.stuckAt=t;pilot.x=ship.x;pilot.z=ship.z;
-    }
-
-    let x=goal.x-ship.x,z=goal.z-ship.z,throttle=clamp(gap/C.arrival,0,1);
-    if(hold&&distance(ship,leader)<=C.spacing*(formation==='line'?slot+2:3)) x=z=throttle=0;
-    if(target){
-      const side=slot%2===0?-1:1;
-      const angle=Math.atan2(leader.x-target.x,leader.z-target.z)+side*(1+Math.floor(slot/2))*C.flankAngle;
-      goal.x=target.x+Math.sin(angle)*C.flankRadius;
-      goal.z=target.z+Math.cos(angle)*C.flankRadius;
-      x=goal.x-ship.x;z=goal.z-ship.z;
-      if(Math.hypot(x,z)<C.arrival){
-        const toward=Math.atan2(target.x-ship.x,target.z-ship.z);
-        const tangent=toward-side*(Math.PI/2-clamp((distance(ship,target)-C.flankRadius)/C.arrival,-.65,.65));
-        x=Math.sin(tangent);z=Math.cos(tangent);
-        throttle=C.attackSpeed;
-      } else throttle=1;
-    }
-
-    const length=Math.hypot(x,z)||1;
-    x=x/length*throttle;z=z/length*throttle;
-    for(const other of ships){
-      if(other===ship||other.deadAt!==null) continue;
-      const dx=ship.x-other.x,dz=ship.z-other.z,d=Math.hypot(dx,dz);
-      const gap=d-fleetClearance(ship,other);
-      if(gap>=C.separation) continue;
-      const force=C.separationForce*(1-gap/C.separation)**2;
-      x+=(d?dx/d:Math.cos(ship.heading))*force;
-      z+=(d?dz/d:-Math.sin(ship.heading))*force;
-    }
-    for(const c of circles){
-      const dx=ship.x-c.x,dz=ship.z-c.z,d=Math.hypot(dx,dz);
-      const reach=c.r+ship.radius+C.lookAhead;
-      if(!d||d>=reach) continue;
-      const nx=dx/d,nz=dz/d;
-      const ahead=-Math.min(x*nx+z*nz,(ship.vx*nx+ship.vz*nz)/ship.stats.speed);
-      if(ahead<=0&&d>=c.r+ship.radius+1) continue;
-      const side=x*nz-z*nx>=0?1:-1;
-      const force=C.avoidance*(1-d/reach);
-      x+=(nx+nz*side)*force;
-      z+=(nz-nx*side)*force;
-    }
-    const radial=Math.hypot(ship.x,ship.z)||1;
-    const outward=(x*ship.x+z*ship.z)/radial;
-    if((radial>(zone?.max??WORLD.edge)-ship.radius-C.lookAhead&&outward>0)||
-      (zone&&radial<zone.min+ship.radius+C.lookAhead&&outward<0)){
-      x-=2*outward*ship.x/radial;z-=2*outward*ship.z/radial;
-    }
-    input.throttle=clamp(Math.hypot(x,z),0,1);
-    input.anchored=input.throttle<.05||(!target&&!hold&&gap<C.hold&&input.throttle<.35);
-    input.heading=input.throttle?Math.atan2(x,z):ship.heading;
-    input.boost=!target&&gap>C.catchUpDistance?C.catchUpBoost:1;
   }
-  ship.move(pilot.input,dt);
+
+  const {goal,input}=pilot;
+  Object.assign(goal,salvage??position);
+  if(target){
+    const side=slot%2===0?-1:1;
+    const angle=Math.atan2(leader.x-target.x,leader.z-target.z)+side*(1+Math.floor(slot/2))*C.flankAngle;
+    goal.x=target.x+Math.sin(angle)*C.flankRadius;
+    goal.z=target.z+Math.cos(angle)*C.flankRadius;
+  }
+  const gap=distance(ship,goal);
+  const speed=ship.stats.speed;
+  // An outer slot can travel faster than the flagship through a turn.
+  const cruise=following?Math.max(speed,leader.stats.speed,Math.hypot(slotVx,slotVz)):speed;
+  if(!following||slotGap<=F.catchupEnd) pilot.catchingUp=false;
+  else if(slotGap>F.catchupStart) pilot.catchingUp=true;
+  const catchup=pilot.catchingUp?clamp((slotGap-F.catchupEnd)/(F.catchupMaxDistance-F.catchupEnd),0,1):0;
+  const boost=1+(F.catchupBoost-1)*catchup;
+
+  let x=(goal.x-ship.x)*F.positionGain/cruise,z=(goal.z-ship.z)*F.positionGain/cruise;
+  if(following&&!hold){
+    x+=slotVx/cruise;
+    z+=slotVz/cruise;
+  }
+  if(following&&hold&&gap<F.catchupEnd) x=z=0;
+  if(target&&gap<C.arrival){
+    const side=slot%2===0?-1:1;
+    const toward=Math.atan2(target.x-ship.x,target.z-ship.z);
+    const tangent=toward-side*(Math.PI/2-clamp((distance(ship,target)-C.flankRadius)/C.arrival,-.65,.65));
+    x=Math.sin(tangent)*C.attackSpeed;z=Math.cos(tangent)*C.attackSpeed;
+  }
+
+  const intent=target??salvage?.wreck??formation;
+  const movedToward=(ship.x-pilot.progressX)*(goal.x-ship.x)+(ship.z-pilot.progressZ)*(goal.z-ship.z);
+  if(intent!==pilot.intent||gap<F.catchupEnd||gap<pilot.progressGap-F.progressDistance||
+    (following&&movedToward>gap*F.progressDistance)){
+    if(intent!==pilot.intent) pilot.sidewaysUntil=0;
+    pilot.intent=intent;
+    pilot.progressAt=t;pilot.progressGap=gap;pilot.progressX=ship.x;pilot.progressZ=ship.z;
+    if(gap<F.catchupEnd) pilot.sidewaysUntil=0;
+  } else if(t-pilot.progressAt>=F.stuckTime){
+    pilot.progressAt=t;pilot.progressGap=gap;pilot.progressX=ship.x;pilot.progressZ=ship.z;
+    pilot.sidewaysUntil=t+F.sidewaysTime;
+    pilot.escapeSide=-(pilot.escapeSide??(slot%2===0?1:-1));
+  }
+  if(t<pilot.sidewaysUntil){
+    const angle=Math.atan2(x,z)+pilot.escapeSide*Math.PI/2;
+    x=Math.sin(angle);z=Math.cos(angle);
+  }
+  const length=Math.hypot(x,z);
+  if(length>boost){x*=boost/length;z*=boost/length;}
+  for(const other of ships){
+    if(other===ship||other.deadAt!==null) continue;
+    const dx=ship.x-other.x,dz=ship.z-other.z,d=Math.hypot(dx,dz);
+    const gap=d-fleetClearance(ship,other);
+    if(gap>=C.separation) continue;
+    const force=C.separationForce*(1-gap/C.separation)**2;
+    x+=(d?dx/d:Math.cos(ship.heading))*force;
+    z+=(d?dz/d:-Math.sin(ship.heading))*force;
+  }
+  for(const c of circles){
+    const dx=ship.x-c.x,dz=ship.z-c.z,d=Math.hypot(dx,dz);
+    const reach=c.r+ship.radius+C.lookAhead;
+    if(!d||d>=reach) continue;
+    const nx=dx/d,nz=dz/d;
+    const ahead=-Math.min(x*nx+z*nz,(ship.vx*nx+ship.vz*nz)/ship.stats.speed);
+    if(ahead<=0&&d>=c.r+ship.radius+1) continue;
+    const side=x*nz-z*nx>=0?1:-1;
+    const force=C.avoidance*(1-d/reach);
+    x+=(nx+nz*side)*force;
+    z+=(nz-nx*side)*force;
+  }
+  const radial=Math.hypot(ship.x,ship.z)||1;
+  const outward=(x*ship.x+z*ship.z)/radial;
+  if((radial>(zone?.max??WORLD.edge)-ship.radius-C.lookAhead&&outward>0)||
+    (zone&&radial<zone.min+ship.radius+C.lookAhead&&outward<0)){
+    x-=2*outward*ship.x/radial;z-=2*outward*ship.z/radial;
+  }
+  input.throttle=clamp(Math.hypot(x,z)/boost,0,1);
+  input.anchored=input.throttle<.04;
+  input.heading=input.anchored?leader.heading:Math.atan2(x,z);
+  input.cruiseSpeed=cruise;
+  input.boost=boost;
+  input.thrustBoost=boost;
+  input.turnBoost=1+(F.catchupTurn-1)*catchup;
+  ship.move(input,dt);
 }
 
 export function selectFleetTarget(tactic,escort,leader,targets,recent,protect,accessible){

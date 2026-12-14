@@ -74,6 +74,7 @@
   <div id="hurt" aria-hidden="true"></div>
   <div id="game-hud" hidden>
     <header class="hud">
+      <output id="fps" hidden></output>
       <div class="wallet">
         <div class="currency" id="gold-wallet"><output id="gold" aria-label="金幣"></output></div>
         <div class="currency" id="gem-wallet"><img class="icon wallet-icon" src="./assets/ui/icon_gem.webp" alt=""><output id="gems" aria-label="寶石"></output></div>
@@ -86,15 +87,16 @@
         <button type="button" data-tactic="surround" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#sp-emblem"/></svg>圍剿</button>
         <button type="button" data-tactic="free" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-sail"/></svg>獨立戰鬥</button>
         <button type="button" data-tactic="highest" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-skull"/></svg>集火血最多</button>
+        <button id="fleet-salvage" type="button" aria-pressed="true">自動收割</button>
       </div>
       <section id="quest" aria-label="目前任務">
         <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
         <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
       </section>
-      <div class="vital">
-        <div class="hp" role="progressbar" aria-label="船體耐久"><span id="hp-fill"></span><b id="hp-value"></b><i id="hp-regen" title="耐久恢復中" aria-hidden="true" hidden>+</i></div>
-        <div class="cargo"><svg class="icon crate-icon" aria-hidden="true"><use href="#sp-crate"/></svg><b id="cargo-count"></b><div class="track"><span id="cargo-fill"></span></div></div>
-      </div>
+    </div>
+    <div class="vital">
+      <div class="hp" role="progressbar" aria-label="船體耐久"><span id="hp-fill"></span><b id="hp-value"></b><strong id="hp-critical" role="status" hidden>重創・請回港修理</strong></div>
+      <div class="cargo"><svg class="icon crate-icon" aria-hidden="true"><use href="#sp-crate"/></svg><b id="cargo-count"></b><div class="track"><span id="cargo-fill"></span></div></div>
     </div>
     <div id="top-notices">
       <section id="event-hud" aria-label="特殊事件">
@@ -112,7 +114,7 @@
     <div id="nav-bounds" aria-hidden="true"></div>
     <div id="navigation" aria-hidden="true"></div>
     <div id="full-callout" class="world-label" hidden>貨艙已滿</div>
-    <div id="stick" aria-hidden="true" hidden><svg class="stick-wheel" viewBox="0 0 220 220" aria-hidden="true">
+    <div id="ship-wheel" role="img" aria-label="舵輪，按住旋轉或使用 A／D 轉舵" hidden><svg class="wheel-art" viewBox="0 0 220 220" aria-hidden="true">
       <defs>
         <linearGradient id="helm-spoke">
           <stop stop-color="#210f0a"/><stop offset=".2" stop-color="#60331e"/><stop offset=".36" stop-color="#b77342"/>
@@ -142,6 +144,7 @@
           <path d="M109 91h2" stroke="#734a1f" stroke-width=".6"/>
         </g>
       </defs>
+      <g id="wheel-art">
       <g>
         <use href="#helm-handle"/><use href="#helm-handle" transform="rotate(45 110 110)"/>
         <use href="#helm-handle" transform="rotate(90 110 110)"/><use href="#helm-handle" transform="rotate(135 110 110)"/>
@@ -163,16 +166,14 @@
       <use href="#helm-fastener"/><use href="#helm-fastener" transform="rotate(60 110 110)"/>
       <use href="#helm-fastener" transform="rotate(120 110 110)"/><use href="#helm-fastener" transform="rotate(180 110 110)"/>
       <use href="#helm-fastener" transform="rotate(240 110 110)"/><use href="#helm-fastener" transform="rotate(300 110 110)"/>
-    </svg><i></i></div>
+    </g></svg></div>
+    <div id="stick" aria-hidden="true" hidden><svg class="stick-wheel" viewBox="0 0 220 220"><use href="#wheel-art"/></svg><i></i></div>
     <div id="sail-control" hidden role="group" aria-label="帆速">
       <button type="button" title="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h15c-4 6-4 11 0 16H4c4-5 4-10 0-16Z"/></svg>全帆</button>
       <button type="button" title="2" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h15c-3 4-3 7 0 11H4c3-4 3-7 0-11Z"/><path d="M12 14v7" fill="none" stroke="currentColor"/></svg>半帆</button>
       <button type="button" title="3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14c-2 2-2 4 0 6H5c2-2 2-4 0-6Z"/><path d="M12 9v12" fill="none" stroke="currentColor"/></svg>微帆</button>
       <button type="button" title="4"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14M7 10h10M4 14c0 5 4 7 8 7s8-2 8-7M2 16l2-2 3 2m10 0 3-2 2 2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>下錨</button>
     </div>
-    <button type="button" class="rudder" id="rudder-left" aria-label="左舵" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-    <button type="button" class="rudder" id="rudder-right" aria-label="右舵" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-    <div id="hint" hidden><svg class="icon " aria-hidden="true"><use href="#sp-point"/></svg><span></span></div>
     <div id="tutorial-hand" aria-hidden="true" hidden><svg viewBox="0 0 40 46"><path d="M12 35 5 26c-2-4 1-6 4-4l5 5V7a4 4 0 0 1 8 0v13c2-3 6-2 7 1 3-2 7 0 7 4v7c0 5-4 8-5 11H17c-1-3-3-6-5-8Z"/></svg></div>
     <div id="tutorial-pop" role="status" hidden>步驟完成！</div>
     <aside id="daily-panel" class="retention-panel" aria-labelledby="daily-title" hidden>
@@ -180,28 +181,35 @@
       <div id="daily-list"></div>
     </aside>
     <button id="minimap" type="button" aria-label="海圖" aria-pressed="false"><canvas aria-hidden="true"></canvas></button>
-    <aside id="endless-card" class="port-card" hidden>
-      <div><strong>無盡海域</strong><small id="endless-status"></small></div>
-      <button id="endless-action" class="primary-button" type="button">出航</button>
-    </aside>
-    <aside id="gate-card" class="port-card" hidden>
-      <div><strong id="gate-name"></strong><small id="gate-cost"></small></div>
-      <button id="gate-unlock" class="primary-button" type="button">解鎖</button>
-    </aside>
-    <aside id="yard-card" class="port-card" hidden>
-      <div><strong>造船廠</strong><small>整備船艦後再出航</small></div>
-      <button id="yard-upgrade" class="primary-button" type="button">查看升級</button>
-    </aside>
-    <div class="hud-actions">
-      <button id="daily-open" class="primary-button" type="button" aria-expanded="false" aria-controls="daily-panel">每日<i id="daily-dot" hidden></i></button>
-      <button id="upgrade-open" class="primary-button" type="button">升級</button>
-      <button id="chart-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false" aria-keyshortcuts="M">航海圖</button>
-      <button id="quest-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false">任務</button>
-      <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
+    <div id="context-hud">
+      <aside id="endless-card" class="port-card" hidden>
+        <div><strong>無盡海域</strong><small id="endless-status"></small></div>
+        <button id="endless-action" class="primary-button" type="button">出航</button>
+      </aside>
+      <aside id="gate-card" class="port-card" hidden>
+        <div><strong id="gate-name"></strong><small id="gate-cost"></small></div>
+        <button id="gate-unlock" class="primary-button" type="button">解鎖</button>
+      </aside>
+      <aside id="yard-card" class="port-card" hidden>
+        <div><strong>造船廠</strong><small>整備船艦後再出航</small></div>
+        <button id="yard-upgrade" class="primary-button" type="button">查看升級</button>
+      </aside>
+      <div id="pilot-controls">
+        <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
+        <div id="pilot-badge" hidden><span role="status">自動返航中</span><button class="primary-button" id="pilot-cancel" type="button" aria-label="取消自動航行">×</button></div>
+        <button id="pilot-resume" class="primary-button" type="button" hidden>返回先前目標</button>
+      </div>
+      <div id="hint" hidden><svg class="icon " aria-hidden="true"><use href="#sp-point"/></svg><span></span></div>
     </div>
-    <div id="pilot-badge" hidden><span role="status">自動返航中</span><button class="primary-button" id="pilot-cancel" type="button" aria-label="取消自動航行">×</button></div>
-    <button id="pilot-resume" class="primary-button" type="button" hidden>返回先前目標</button>
-    <output id="fps" hidden></output>
+    <div id="hud-drawer">
+      <button id="drawer-tab" class="primary-button" type="button" aria-expanded="false" aria-controls="drawer-menu" aria-label="展開選單"><span aria-hidden="true">◀</span></button>
+      <nav id="drawer-menu" class="hud-actions" aria-label="航海選單" inert>
+        <button id="daily-open" class="primary-button" type="button" aria-expanded="false" aria-controls="daily-panel">每日<i id="daily-dot" class="notification-dot" hidden></i></button>
+        <button id="upgrade-open" class="primary-button" type="button">升級</button>
+        <button id="chart-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false" aria-keyshortcuts="M">航海圖</button>
+        <button id="quest-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false">任務</button>
+      </nav>
+    </div>
   </div>
   <section id="title-screen" class="screen title-screen" aria-label="標題畫面">
     <div class="title-content"><div class="title-lockup"><img class="title-emblem" src="./assets/ui/logo_emblem.webp" alt="" aria-hidden="true"><h1 data-title="怒海掠奪者"><span>怒海掠奪者</span></h1><div class="ribbon title-ribbon" lang="en"><span>SEA PLUNDER</span></div></div>
@@ -230,7 +238,7 @@
         <button id="achievements-open" class="retention-tab" type="button">成就</button>
         <button id="tutorial-skip" type="button">略過教學</button>
         <label>畫質 <select id="quality"><option value="auto">自動</option><option value="high">高</option><option value="low">低</option></select></label>
-        <label>操控模式 <select id="control-mode"><option value="helm">舵手模式</option><option value="joystick">搖桿模式</option></select></label>
+        <label>控制方式 <select id="control-mode"><option value="wheel">舵輪</option><option value="joystick">搖桿</option></select></label>
         <label>靈敏度 <input id="sensitivity" type="range"><output id="sensitivity-value"></output></label>
         <button id="toggle-shake" class="lever" type="button"></button>
         <button id="toggle-fps" class="lever" type="button"></button>
@@ -256,8 +264,16 @@
           <button class="primary-button" type="button" data-yard-tab="equipment" aria-pressed="true">裝備</button>
           <button class="primary-button" type="button" data-yard-tab="ships" aria-pressed="false">船塢</button>
           <button class="primary-button" type="button" data-yard-tab="paint" aria-pressed="false">塗裝</button>
+          <button class="primary-button" type="button" data-yard-tab="repair" aria-pressed="false">修理</button>
           <button class="primary-button" type="button" data-yard-tab="fleet" aria-pressed="false">艦隊</button>
         </nav>
+        <div id="yard-selection">
+          <label for="yard-owned">船艦</label>
+          <select id="yard-owned"></select>
+          <label for="yard-name">船名</label>
+          <input id="yard-name" type="text" maxlength="12" autocomplete="off">
+        </div>
+        <div id="yard-repair" hidden></div>
         <div id="yard-equipment"><div id="upgrade-total"></div><div id="upgrade-list"></div></div>
         <div id="yard-fleet" hidden></div>
         <div id="yard-workshop" hidden>
@@ -268,8 +284,9 @@
           </div>
         </div>
       </div>
+      <button id="yard-depart" class="primary-button" type="button" hidden>出航</button>
       <div id="help-content" class="menu-content" hidden>
-        <p><strong>操作</strong>　右側切換帆速。舵手模式可按住左右舵或橫拖海面，搖桿模式可拖曳指定船頭。鍵盤用 A／D 轉舵、W／S 調帆、1–4 選帆、空白鍵切換錨，R 自動返航、F 切換艦隊戰術。按 Esc 暫停或返回。</p>
+        <p><strong>操作</strong>　左下切換帆速。按住右下舵輪旋轉即可轉舵，放開後自動回正。使用搖桿時，可拖曳海面指定船頭。鍵盤用 A／D 轉舵、W／S 調帆、1–4 選帆、空白鍵切換錨，R 自動返航、F 切換艦隊戰術。按 Esc 暫停或返回。</p>
         <p><strong>舷側自動開砲</strong>　讓左舷或右舷朝向射程內的目標，火砲就會自動開火。</p>
         <p><strong>登船</strong>　敵船癱瘓後，駛入金色圓圈並停留到登船完成，即可掠取貨物。</p>
         <p><strong>貨艙與卸貨</strong>　戰利品會存入貨艙。帶著貨物回港，在卸貨圈內減速，即可卸貨換取金幣。</p>

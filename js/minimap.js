@@ -113,7 +113,20 @@ export function createMinimap(button,{player,data,ships,escorts,monsters,events,
         ctx.restore();
       }
 
-      for(const actor of escorts) if(actor.deadAt===null) dot(actor,2.5,'#47d8bd');
+      for(const actor of escorts){
+        if(actor.deadAt!==null) continue;
+        dot(actor,2.5,'#47d8bd');
+        if(actor.instance.cargo.length<actor.stats.cargo) continue;
+        const px=x(actor.x),py=y(actor.z);
+        ctx.font='bold 9px sans-serif';
+        ctx.textAlign='center';
+        ctx.lineWidth=3;
+        ctx.strokeStyle='#4b2d1b';
+        ctx.strokeText('滿載',px,py-5);
+        ctx.fillStyle='#ffdf9f';
+        ctx.fillText('滿載',px,py-5);
+        ctx.lineWidth=1;
+      }
       ctx.save();
       ctx.translate(x(player.x),y(player.z));
       ctx.rotate(-player.heading);

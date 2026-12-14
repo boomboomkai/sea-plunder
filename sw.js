@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v10';
+const CACHE = 'sea-plunder-v13';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
@@ -13,6 +13,8 @@ const PRECACHE = [
   'js/exploration.js',
   'manifest.webmanifest',
   'vendor/three.module.min.js',
+  'assets/sfx/ship_repair.mp3',
+  'assets/sfx/salvage_grab.mp3',
   'assets/apple-touch-icon.png',
   'assets/favicon-32.png',
   'assets/icon-192.png',

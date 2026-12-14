@@ -68,9 +68,9 @@ export function createEndless(scene,player,data,enemies,monsters,actions){
     get ships(){return run?.ships??[];},
     get monsters(){return run?.monsters??[];},
     get targets(){return run?run.monsters.flatMap(actor=>[actor,...actor.arms]):[];},
-    get available(){return !run&&player.deadAt===null&&inHarbor(player)&&canEnterEndless(data);},
+    get available(){return !run&&player.hp>0&&player.deadAt===null&&inHarbor(player)&&canEnterEndless(data);},
     start(t,wave=1,debug=false){
-      if(run||player.deadAt!==null||(!debug&&!this.available)||!Number.isSafeInteger(wave)||wave<1) return false;
+      if(run||player.hp===0||player.deadAt!==null||(!debug&&!this.available)||!Number.isSafeInteger(wave)||wave<1) return false;
       actions.teleport(x,z);
       run={wave,at:t,ships:[],monsters:[],rest:false};
       ring.visible=true;
@@ -78,7 +78,7 @@ export function createEndless(scene,player,data,enemies,monsters,actions){
       return true;
     },
     leave(){return finish('已返回港灣，無盡海域挑戰結束',true);},
-    sunk(){return finish('船艦沉沒，無盡海域挑戰結束');},
+    sunk(){return finish('船艦重創，無盡海域挑戰結束',true);},
     step(t){
       if(!run) return;
       if(Math.hypot(player.x-x,player.z-z)>E.radius){
