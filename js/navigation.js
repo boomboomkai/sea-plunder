@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PORT, NAV, ENEMIES, QUESTS } from './config.js';
 import { spriteIcon } from './vfx.js';
-import { viewport } from './viewport.js';
+import { viewport, toGamePoint } from './viewport.js';
 
 export function createNavigation(layer,bounds,player,brains,quests,gates,economy,data,monsters=[],eventSite=()=>null) {
   const markers=Array.from({length:NAV.hostiles+6},()=>{
@@ -21,6 +21,38 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   const point=new THREE.Vector3();
   const nearest=Array(NAV.hostiles).fill(null),distances=Array(NAV.hostiles).fill(Infinity);
   let tick=-Infinity,left,right,top,bottom,questTarget=null;
+  // HUD pieces the edge arrows must never cover.
+  const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#tutorial-pop';
+  let obstacles=[];
+  function measureObstacles(){
+    obstacles=[];
+    for(const element of document.querySelectorAll(blockers)){
+      if(element.hidden||!element.getClientRects().length) continue;
+      const r=element.getBoundingClientRect();
+      if(r.width<1||r.height<1) continue;
+      const a=toGamePoint(r.left,r.top),b=toGamePoint(r.right,r.bottom);
+      obstacles.push({l:Math.min(a.x,b.x),r:Math.max(a.x,b.x),t:Math.min(a.y,b.y),b:Math.max(a.y,b.y)});
+    }
+  }
+  function avoid(x,y,hw,hh,cx,cy){
+    const pad=4;
+    for(let pass=0;pass<4;pass++){
+      const hit=obstacles.find(o=>x+hw>o.l-pad&&x-hw<o.r+pad&&y+hh>o.t-pad&&y-hh<o.b+pad);
+      if(!hit) return {x,y};
+      const vertical=Math.abs(x-cx)/Math.max(right-cx,1)>=Math.abs(y-cy)/Math.max(bottom-cy,1);
+      const slide=(axis)=>{
+        const options=axis==='y'?[hit.t-pad-hh,hit.b+pad+hh].filter(v=>v>=top&&v<=bottom):[hit.l-pad-hw,hit.r+pad+hw].filter(v=>v>=left&&v<=right);
+        const current=axis==='y'?y:x;
+        return options.sort((p,q)=>Math.abs(p-current)-Math.abs(q-current))[0];
+      };
+      let v=slide(vertical?'y':'x');
+      if(v!==undefined){ if(vertical) y=v; else x=v; continue; }
+      v=slide(vertical?'x':'y');
+      if(v===undefined) return {x,y};
+      if(vertical) x=v; else y=v;
+    }
+    return {x,y};
+  }
 
   function visible(camera,x,z){
     point.set(x,NAV.labelHeight,z).project(camera);
@@ -48,8 +80,10 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     }
     marker.label.lastElementChild.textContent=`${showLabel?label+'・':''}${Math.round(distance(target))} 公尺`;
     const labelInset=Math.max(0,marker.node.offsetWidth/2-NAV.offset);
-    marker.x=THREE.MathUtils.clamp(x,left+labelInset,right-labelInset);
-    marker.y=THREE.MathUtils.clamp(y,top,bottom);
+    const placed=avoid(THREE.MathUtils.clamp(x,left+labelInset,right-labelInset),THREE.MathUtils.clamp(y,top,bottom),
+      Math.max(NAV.offset,marker.node.offsetWidth/2),Math.max(NAV.offset,marker.node.offsetHeight/2),cx,cy);
+    marker.x=placed.x;
+    marker.y=placed.y;
     marker.node.dataset.color=color;
     marker.node.style.transform=`translate(${marker.x}px,${marker.y}px) translate(-50%,-50%)`;
     marker.arrow.style.rotate=`${Math.atan2(dy,dx)}rad`;
@@ -67,6 +101,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       right=bounds.offsetLeft+bounds.offsetWidth-NAV.offset;
       top=bounds.offsetTop+NAV.offset;
       bottom=bounds.offsetTop+bounds.offsetHeight-NAV.offset;
+      measureObstacles();
       const {key,target}=quests.snapshot();
       questTarget=null;
       let boss=null,questRange=Infinity,crippled=null,crippledRange=Infinity;

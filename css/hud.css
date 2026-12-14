@@ -369,7 +369,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 @keyframes chest-wiggle { 10%, 30% { rotate: -9deg; } 20%, 40% { rotate: 9deg; } 50%, 100% { rotate: 0deg; } }
 .reward-token { position: fixed; z-index: 9; pointer-events: none; width: calc(25px * var(--ui-scale)); height: calc(25px * var(--ui-scale)); object-fit: contain; filter: drop-shadow(0 0 5px #ffdf83); }
 
-#nav-bounds { position: fixed; inset: calc(var(--safe-top) + 119px * var(--ui-scale)) var(--safe-right) calc(var(--safe-bottom) + 132px * var(--ui-scale)) var(--safe-left); pointer-events: none; }
+#nav-bounds { position: fixed; inset: calc(var(--safe-top) + 6px) var(--safe-right) calc(var(--safe-bottom) + 6px) var(--safe-left); pointer-events: none; }
 .nav-marker, .enemy, .damage, .world-label, .board-meter { position: absolute; top: 0; left: 0; }
 .nav-marker { color: #8bf0a3; min-width: calc(42px * var(--ui-scale)); }
 .nav-marker[data-color=red] { color: #ff857b; }
