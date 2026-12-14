@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, PLAYER, monsterStats } from './config.js';
+import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, monsterStats } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { screenPosition } from './vfx.js';
 import { labelFor } from './enemies.js';
+import { distance } from './math.js';
 
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const randomInt=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
 const angleTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const {clamp,lerp}=THREE.MathUtils;
@@ -427,7 +427,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
       const zoneIndex=spec.zones.find(([i])=>r>=E.zones[i].min&&r<E.zones[i].max)?.[0]??spec.zones[0][0];
       if(!deep(zoneIndex,x,z,type==='kraken'?spec.reach:0)) return false;
       const pos={x,z};
-      const actor=spawn(type,clamp(Math.floor(level),1,PLAYER.maxLevel),pos,zoneIndex,t,true);
+      const actor=spawn(type,clamp(Math.floor(level),1,20),pos,zoneIndex,t,true);
       return {type,level:actor.level,x:actor.x,z:actor.z};
     },
     spawnEvent(type,level,home,t){

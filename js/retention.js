@@ -1,14 +1,15 @@
 
 import { ACHIEVEMENTS, DAILY, EVENT_KEYS, PLAYER, QUESTS } from './config.js';
+import { equivalentLevel,shipRank } from './progression.js';
 
-export const allMax = data => data.levels.every(level => level === PLAYER.maxLevel);
-export const pirateKing = data => data.quest.index >= QUESTS.length || data.victorySeen;
-export const canEnterEndless = data => pirateKing(data) || allMax(data);
+const allMax = data => data.fleet.brig?.levels.every(level => level === PLAYER.maxLevel)===true;
+const pirateKing = data => data.quest.index >= QUESTS.length || data.victorySeen;
+export const canEnterEndless = data => pirateKing(data) || allMax(data) || data.achievements.maxed===true;
 
 export function achievementProgress(data, key) {
   switch(key){
     case 'events': return EVENT_KEYS.filter(id=>Object.hasOwn(data.eventClears,id)).length;
-    case 'maxed': return data.levels.filter(level=>level===PLAYER.maxLevel).length;
+    case 'maxed': return data.fleet.brig?.levels.filter(level=>level===PLAYER.maxLevel).length??0;
     case 'king': return Number(pirateKing(data));
     case 'bounty': return Number(data.bossDefeated);
     default: return data.stats[key]??0;
@@ -16,7 +17,7 @@ export function achievementProgress(data, key) {
 }
 
 // Compare local calendar dates as civil days, including across DST changes.
-export function localDay(date=new Date()){
+function localDay(date=new Date()){
   return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
 }
 
@@ -24,7 +25,7 @@ export function createRetention(data, actions){
   const stat=key=>data.stats[key]??0;
   function rollDay(day=localDay()){
     if(data.daily.day>=day) return false;
-    const level=data.levels.reduce((sum,lv)=>sum+lv-1,0);
+    const level=data.levels.reduce((sum,lv)=>sum+equivalentLevel(shipRank(data.activeShip,lv))-1,0);
     const scale=1+level*DAILY.levelScale;
     const pool=DAILY.pool.filter(task=>task.gate===undefined||data.unlocked[task.gate]);
     const tasks=Array.from({length:DAILY.count},()=>{

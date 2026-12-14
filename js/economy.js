@@ -2,23 +2,12 @@ import * as THREE from 'three';
 import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, VIEW, NAV, FLEET, PAINT } from './config.js';
 import { waveHeight } from './ocean.js';
 import { screenPosition, spriteIcon } from './vfx.js';
-import { validLevel } from './save.js';
+import { playerStats,upgradeCost,validLevel } from './progression.js';
+export { playerStats,upgradeCost } from './progression.js';
 
 export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
-export const totalLevel=levels=>levels.reduce((sum,lv)=>sum+lv-1,0);
-export const upgradeCost=(index,level)=>Math.round(P.baseCosts[index]*P.costGrowth**Math.min(level,P.costPivot)*P.lateCostGrowth**Math.max(0,level-P.costPivot));
-
 export const canAffordUpgrade=data=>data.levels.some((level,index)=>
-  level<P.maxLevel&&data.gold>=upgradeCost(index,level));
-
-export function playerStats([hull,cannon,hold,sail],id='sloop') {
-  const ship=FLEET[id];
-  return {
-    hp:Math.round(ship.hp*P.hpGrowth**(hull-1)),damage:Math.round(P.damage*P.damageGrowth**(cannon-1)),
-    cargo:ship.cargo+P.cargoStep*(hold-1),speed:ship.speed+P.speedStep*(sail-1),
-    turn:ship.turn+P.turnStep*(sail-1),guns:ship.guns,cooldown:P.cooldown
-  };
-}
+  level<P.maxLevel&&data.gold>=upgradeCost(index,level,data.activeShip));
 
 export const shipUnlocked=(data,spec)=>data.quest.index>=spec.quest&&(!spec.zone||data.unlocked[spec.zone-1]);
 export const paintStyle=paint=>Object.fromEntries(Object.entries(paint).map(([zone,index])=>[zone,PAINT[zone].colors[index][1]]));
@@ -122,7 +111,6 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     for(let i=0;i<data.levels.length;i++) data.levels[i]=validLevel(levels[i]);
     player.stats=playerStats(data.levels,data.activeShip);
     if(player.deadAt===null) player.hp=Math.min(player.stats.hp,Math.max(1,player.hp+player.stats.hp-previous.hp));
-    if(cargo.length>player.stats.cargo) drop(cargo.splice(player.stats.cargo),player.x,player.z,fx.time());
   }
 
   const atYard=()=>player.deadAt===null&&Math.hypot(player.vx,player.vz)<PORT.speed&&isNear(player.x,player.z,PORT.yard);
@@ -167,8 +155,10 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     return true;
   }
   function upgrade(index) {
-    const level=data.levels[index],cost=upgradeCost(index,level);
-    if(!level||level>=P.maxLevel||data.gold<cost) return false;
+    const level=data.levels[index];
+    if(!level||level>=P.maxLevel) return false;
+    const cost=upgradeCost(index,level,data.activeShip);
+    if(data.gold<cost) return false;
     data.gold-=cost;
     const levels=data.levels.slice();
     levels[index]++;

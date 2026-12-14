@@ -36,7 +36,7 @@ function terrain(parent,radius,seed) {
   function face(a,b,c,color,index) {
     const tint=new THREE.Color(color).multiplyScalar(.91+.10*Math.sin(index*2.34)**2);
     positions.push(...a,...b,...c);
-    for(const vertex of [a,b,c]) colors.push(tint.r,tint.g,tint.b);
+    colors.push(tint.r,tint.g,tint.b,tint.r,tint.g,tint.b,tint.r,tint.g,tint.b);
   }
   for(let ring=0;ring<rings.length;ring++) {
     for(let i=0;i<W.rings;i++) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ENEMIES, GATES, QUESTS, ENDLESS, CHAPTERS, TAU, VIEW, WORLD } from './config.js';
 import { waveHeight } from './ocean.js';
-import { totalLevel } from './economy.js';
+import { totalRank } from './progression.js';
 
 export function createQuests(data,onReward) {
   const quest=data.quest;
@@ -20,18 +20,21 @@ export function createQuests(data,onReward) {
       const [title,key,goal,gold,gems]=definition();
       if(key==='galleon'&&!data.unlocked[1]) return;
       if(key.startsWith('ship:')) quest.progress=Number(Object.hasOwn(data.fleet,key.slice(5)));
-      else if(key==='total') quest.progress=totalLevel(data.levels);
-      else if(key==='cannon') quest.progress=data.levels[1];
-      else if(key==='cargo') quest.progress=data.levels[2];
+      else if(key==='total') quest.progress=Math.max(...Object.entries(data.fleet).map(([id,{levels}])=>totalRank(id,levels)));
+      else if(key==='cannon'||key==='cargo'){
+        const level=data.fleet.sloop.levels[key==='cannon'?1:2];
+        quest.progress=Math.max(level,quest.legacy?.[quest.index]??0);
+      }
       else if(key==='gate') quest.progress=data.unlocked[goal-1]?goal:0;
       else if(key==='twoStats'||key==='threeStats'){
-        quest.progress=data.levels.slice().sort((a,b)=>b-a)[key==='twoStats'?1:2];
+        const ship=data.fleet[key==='twoStats'?'galleon':'brig'];
+        quest.progress=ship?.levels.slice().sort((a,b)=>b-a)[key==='twoStats'?1:2]??0;
       } else if(type===key) quest.progress=key==='batch'?Math.max(value,quest.progress):quest.progress+value;
       if(quest.progress<goal) return;
       const chapter=chapterAt(quest.index);
       quest.index++;
       quest.progress=quest.legacy?.[quest.index]??0;
-      if(quest.legacy) delete quest.legacy[quest.index];
+      if(quest.legacy) quest.legacy[quest.index-1]=0;
       type=undefined;
       onReward({title,gold,gems,chapter:chapter?.[0]===quest.index?chapter[1]:null,victory:quest.index===QUESTS.length});
     }

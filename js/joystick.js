@@ -1,5 +1,6 @@
 import { UI, SAIL, HANDLING as H } from './config.js';
 import { toGamePoint, viewport } from './viewport.js';
+import { clamp } from './math.js';
 
 export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer,onManualSail) {
   const wheel=stick.querySelector('.stick-wheel');
@@ -13,7 +14,6 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
   const left=['KeyA','ArrowLeft'], right=['KeyD','ArrowRight'];
   const sailKeys={KeyW:-1,ArrowUp:-1,KeyS:1,ArrowDown:1};
   const helm=()=>settings.controlMode==='helm';
-  const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
   let pointer=null, ox=0, oy=0, dx=0, dy=0, enabled=true, rudder=0, creaking=false;
   let lastSail=SAIL.initial;
   stick.style.width=stick.style.height=`${UI.stick*2}px`;
@@ -54,6 +54,11 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
   }
   for(const type of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend']){
     canvas.addEventListener(type,event=>event.preventDefault(),{passive:false});
+  }
+  // Long-press anywhere (HUD buttons, rudders, sail control) must not select text or open a callout.
+  const editable=target=>target instanceof Element&&target.closest('input,textarea,[contenteditable=true]');
+  for(const type of ['contextmenu','selectstart','dragstart']){
+    document.addEventListener(type,event=>{if(!editable(event.target)) event.preventDefault();},{passive:false});
   }
   canvas.addEventListener('pointerdown',event=>{
     if(!enabled||pointer!==null||event.button!==0) return;
@@ -128,9 +133,12 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
       updateSails();
     },
     read(dt){
-      const pressed=[...held.values()];
-      const steerLeft=left.some(key=>keys.has(key))||pressed.includes(0);
-      const steerRight=right.some(key=>keys.has(key))||pressed.includes(1);
+      let steerLeft=keys.has('KeyA')||keys.has('ArrowLeft');
+      let steerRight=keys.has('KeyD')||keys.has('ArrowRight');
+      for(const side of held.values()){
+        if(side===0) steerLeft=true;
+        else steerRight=true;
+      }
       const steer=Number(steerLeft)-Number(steerRight);
       rudder+=(clamp(steer-(helm()?dx:0),-1,1)-rudder)*(1-Math.exp(-H.rudderEase*dt));
       input.anchored=player.sail===SAIL.anchor;

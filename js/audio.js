@@ -41,7 +41,7 @@ export function createAudio(settings,{studioSplash=false}={}) {
   // Background music: looping recorded tracks in assets/music/bgm_<name>.mp3, crossfaded.
   // A track whose file is missing falls back to the next name in its list, then to the synth shanty.
   const TRACKS={title:['title','sail'],sail:['sail'],boss:['boss'],event:['event','boss']};
-  const tracks={},trackBytes={};
+  const tracks={};
   let want=null,current=null; // current={key,source,gain}
   function trackBuffer(name){
     for(const key of TRACKS[name]??[]) if(tracks[key]) return [key,tracks[key]];
@@ -187,7 +187,8 @@ export function createAudio(settings,{studioSplash=false}={}) {
     ocean.start();
     lfo.start();
     for(const name of Object.keys(beds)) loadAmbience(name);
-    for(const name of [...Object.keys(A.sounds),...A.optionalSamples]) loadSample(name);
+    for(const name of Object.keys(A.sounds)) if(name!=='lightning'&&name!=='enrage') loadSample(name);
+    for(const name of A.optionalSamples) loadSample(name);
     for(const key of ['title','sail','boss','event','victory']){
       fetch(`assets/music/${key==='victory'?'jingle_victory':'bgm_'+key}.mp3`).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
         .then(data=>data&&ctx.decodeAudioData(data)).then(buffer=>{if(buffer){tracks[key]=buffer;if(key!=='victory') applyTrack();}}).catch(()=>{});

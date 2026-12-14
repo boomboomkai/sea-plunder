@@ -1,8 +1,8 @@
-import { ENEMIES, PORT, TAU, WORLD } from './config.js';
+import { ENEMIES, PORT, WORLD } from './config.js';
 import { toGamePoint } from './viewport.js';
 import { WIDTH, HEIGHT, FIELD, INK, RED, sx, sy, x, y, layer, stroke, icon, cloudTexture, parchment } from './chart-art.js';
+import { clamp } from './math.js';
 
-const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 function chartView(canvas){
   const pointers=new Map();

@@ -10,14 +10,14 @@ export const WORLD = {
   rings: 17, palmLeaves: 7, portDeckLength: 14, plankSpacing: .65,
   colors: { sand:0xf8ce7b, wet:0xeab774, grass:0x7ec171, rock:0x7d9b9d, bark:0x926041, leaf:0x258f70, lightLeaf:0x59bd70, dock:0xb77c52, wall:0xffe1a4, roof:0xb15340, white:0xfff1d4, gold:0xffcf63 }
 };
-export const PLAYER = { hp:100, hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, turn:1.6, turnStep:.06, guns:1, gunLevels:[1,4,8,12], cargo:20, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:20, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6, respawn:2.5, regenDelay:6, regenRate:.03, cargoLoss:.5, gold:0, gems:0 };
+export const PLAYER = { hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:5, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6, respawn:2.5, regenDelay:6, regenRate:.03, cargoLoss:.5 };
 export const SHIP = { turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, hitFlash:.12, hitFlashGap:.06, hitTint:0xff9b69, hitTintMax:.22, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
 export const FLEET = {
   sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,gems:0,quest:0,zone:0},
   schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
   frigate:{name:'三桅巡防艦',tier:3,plan:'frigate',hp:165,cargo:34,speed:9.6,turn:1.82,guns:3,gold:1400,gems:3,quest:8,zone:1},
   galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2},
-  brig:{name:'重裝雙桅縱帆船',tier:2,plan:'schooner',hp:142,cargo:28,speed:10.4,turn:1.62,guns:2,gold:8200,gems:12,quest:15,zone:2}
+  brig:{name:'傳說旗艦',tier:2,plan:'schooner',hp:142,cargo:28,speed:10.4,turn:1.62,guns:2,cooldown:.8,gold:8200,gems:12,quest:15,zone:2}
 };
 export const FLEET_ORDERS = {
   prices:[[1800,4],[4500,9],[9000,16]],
@@ -87,20 +87,20 @@ export const FX = {
     burn:{count:2,color:0xff8a27,size:.37,life:.55,speed:.65,rise:1.7,spread:.65,grow:.35,shape:'spark'},
     ghost:{count:5,color:0x4bffa0,size:.42,life:.62,speed:1.2,rise:3.8,spread:.55,grow:.44,shape:'spark'},
     coins:{count:32,color:0xffce47,size:.38,life:1.45,speed:5,rise:10,spread:1,grow:0,shape:'coin',fall:true},
-    evolution:{count:36,color:0xffd768,size:.42,life:1.2,speed:6.4,rise:4.6,spread:1.1,grow:.55,shape:'spark'},
+    tutorialComplete:{count:36,color:0xffd768,size:.42,life:1.2,speed:6.4,rise:4.6,spread:1.1,grow:.55,shape:'spark'},
     glint:{count:1,color:0xffe995,size:.13,life:.45,speed:.05,rise:.35,spread:.1,grow:.08,shape:'spark'},
     bubble:{count:5,color:0xb9fff0,size:.24,life:.62,speed:1.5,rise:2.1,spread:1.15,grow:.42},
     soot:{count:2,color:0x303144,size:.36,life:1.35,speed:.55,rise:2.45,spread:.6,grow:2}
   }, damageLife:.89, damageRise:2.4
 };
-export const UI = { stick:55, deadzone:.11, upgradeHintTime:25, fullPriceLimit:10000, coinBounce:.32, coinScale:1.16, formatDigits:1, moneyUnits:[[1e9,'B'],[1e6,'M'],[1e3,'K']], fpsEase:2.5 };
+export const UI = { stick:55, deadzone:.11, fullPriceLimit:10000, coinBounce:.32, coinScale:1.16, formatDigits:1, moneyUnits:[[1e9,'B'],[1e6,'M'],[1e3,'K']], fpsEase:2.5 };
 
 export const PORT = {
   unload:[-1,8], yard:[-23,6], warehouse:[-15,2.9,-7], radius:5.5,
   speed:1.4, repair:.2, unloadStep:.07, flight:.63, arc:8,
   pickup:2.05, crateRespawn:40, chestRespawn:90, barrelValue:6,
   chestValue:15, chestUnits:3, chestGems:1, caution:.7, fullRepeat:3,
-  crateLife:180, crateScatter:3.7, sparkleStep:.7, evolution:1.6,
+  crateLife:180, crateScatter:3.7, sparkleStep:.7, victoryDelay:1.6,
   tutorialSail:1.3
 };
 export const BOARD = {
@@ -117,7 +117,7 @@ export const GATES = {
 export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
-export const SAVE = { key:'seaPlunder.v1', version:5, interval:5 };
+export const SAVE = { key:'seaPlunder.v1', version:6, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
@@ -127,11 +127,11 @@ export const BOUNTY = { after:12, gold:2600, gems:12 };
 export const QUESTS = [
   ['撈取 5 個漂流物資','pickup',5,40,0],
   ['回港完成第一次卸貨','unload',30,60,0],
-  ['在造船廠升級任意屬性 2 次','upgrade',2,90,0],
+  ['在造船廠升級任意船艦裝備 2 次','upgrade',2,90,0],
   ['擊沉或登船掠奪 3 艘商船','merchant',3,120,1],
-  ['將貨艙提升至 Lv.4','cargo',4,180,2],
+  ['將單桅帆船的貨艙升到 Lv.4','cargo',4,180,2],
   ['解鎖骷髏海峽','gate',1,250,2],
-  ['將火砲提升至 Lv.4','cannon',4,300,2],
+  ['將單桅帆船的火砲升到 Lv.4','cannon',4,300,2],
   ['擊沉或登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
   ['在深水區擊殺 3 隻海怪','monster',3,700,3],
   ['單次卸貨賺取 600 金幣','batch',600,900,4],
@@ -139,12 +139,12 @@ export const QUESTS = [
   ['在王冠深海討伐 5 隻海怪','monster:zone3',5,6000,10],
   ['購買重型戰列艦','ship:galleon',1,8000,10],
   ['累計獲得 60 顆寶石','gems',60,10000,0],
-  ['任兩項屬性升到 Lv.14 以上','twoStats',14,15000,10],
-  ['任三項屬性升到 Lv.18 以上','threeStats',18,25000,15],
+  ['戰列艦任兩項裝備升到 Lv.2','twoStats',2,15000,10],
+  ['傳說旗艦任三項裝備升到 Lv.2','threeStats',2,25000,15],
   ['通關「末日漩渦風暴」','event:maelstrom',1,10000,10],
   ['擊敗「幽靈旗艦」','event:armada',1,10000,10],
   ['討伐「深淵海神」','event:sovereign',1,15000,15],
-  ['成為傳說海盜王：總等級達 72','total',72,30000,20]
+  ['成為傳說海盜王：單艘船的裝備總階級達 96','total',96,30000,20]
 ];
 export const ENDLESS = [
   ['討伐 3 隻海怪','monster',3,700,3],
@@ -196,13 +196,12 @@ export const AUDIO = {
     cheer:[[390,.24,.11,'square',1.52],[520,.28,.08,'triangle',1.35,.07]],
     sink:[[108,.42,.18,'sine',.41],[460,.39,.19,'noise',.48],[76,.28,.13,'sine',1.45,.18]],
     upgrade:[[392,.17,.11,'triangle'],[494,.18,.11,'triangle',1,.085],[587,.25,.1,'triangle',1,.17]],
-    evolution:[[262,.6,.12,'sawtooth'],[330,.55,.09,'sawtooth',1,.11],[392,.65,.1,'sawtooth',1,.22],[523,.65,.105,'triangle',1,.38]],
     quest:[[523,.18,.1,'triangle'],[659,.2,.09,'triangle',1,.08],[784,.24,.09,'triangle',1,.16],[1047,.37,.08,'triangle',1,.27]],
     full:[[118,.23,.14,'square',.8]], click:[[460,.07,.1,'triangle',.72]]
   }
 };
 export const EVENTS = {
-  unlockQuest:16, unlockLevel:60, rotation:360, cooldown:300, start:60, leave:120, repeat:.5,
+  unlockQuest:16, unlockRank:84, rotation:360, cooldown:300, start:60, leave:120, repeat:.5,
   siteRange:[380,420], clearance:55, formation:22, notice:4, marker:10, warningY:.48,
   escort:{keep:19, throttle:.47, speed:9, turn:1.6, cooldown:2.6, band:4, turnBand:12, correction:.58, leash:36.3, edgeGap:7},
   ghost:{color:0x59ffc0, opacity:.68, glow:.32, fireStep:.26},
@@ -262,7 +261,7 @@ export const ACHIEVEMENTS = [
   ['monster25','討伐 25 隻海怪','monsters',25,'skull',5],
   ['events','完成三種特殊事件','events',3,'flag',6],
   ['flawless','無傷通過一次特殊事件','flawless',1,'hull',6],
-  ['maxed','四項船艦屬性全滿級','maxed',4,'hammer',8],
+  ['maxed','傳說旗艦四項裝備全升滿 Lv.5','maxed',4,'hammer',8],
   ['king','成為傳說海盜王','king',1,'flag',8],
   ['bounty','完成黑潮女王號懸賞','bounty',1,'skull',5],
   ['wave5','通過無盡海域第 5 波','bestWave',5,'sail',4],
@@ -301,7 +300,7 @@ export const FEEL = {
   hitstop:.05, hitstopWindow:1, hitstopBudget:.12, sinkTime:.35, sinkScale:.35,
   sinkBurst:2.5, zoomTime:.24, zoomAmount:.10,
   damagePopTime:.22, damagePopStart:.62, damagePopOvershoot:1.7, critScale:1.55,
-  muzzleSmoke:1.4, muzzleFlash:1.35, evolutionFlashTime:.28, evolutionFlashOpacity:.48,
+  muzzleSmoke:1.4, muzzleFlash:1.35,
 };
 
 export const WEATHER = {

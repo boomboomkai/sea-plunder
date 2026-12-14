@@ -1,6 +1,6 @@
 import { AUTOPILOT as A, HANDLING, PORT, SAIL, WORLD } from './config.js';
+import { distance } from './math.js';
 
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const home={x:PORT.unload[0],z:PORT.unload[1]};
 
 export function clearSegment(a,b,circles,padding=0,escape=false){

@@ -5,10 +5,10 @@ import { Ship,angleDifference } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { createFormationPilot,formationSlot,placeEscort,moveEscort } from './formation.js';
 import { screenPosition, spriteIcon } from './vfx.js';
+import { distance } from './math.js';
 
 const {clamp}=THREE.MathUtils;
 const randomInt=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 function pickSpawn(zone,circles,ships) {
   let best=null,bestClearance=-Infinity;

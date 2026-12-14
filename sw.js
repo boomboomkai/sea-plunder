@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v8';
+const CACHE = 'sea-plunder-v9';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
@@ -71,6 +71,7 @@ const PRECACHE = [
   'js/combat.js',
   'js/config.js',
   'js/economy.js',
+  'js/progression.js',
   'js/endless.js',
   'js/enemies.js',
   'js/events.js',

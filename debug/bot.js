@@ -1,12 +1,15 @@
 // Autopilot playtest bot. Load with ?debug=1 then: import('./debug/bot.js').then(m=>m.run({speed:4}))
-const G=()=>window.__game;
-import { PORT, ENEMIES, PLAYER, QUESTS, COMBAT, BOARD, SAIL, HANDLING, FLEET, SHIP, AUTOPILOT } from '../js/config.js';
+import { PORT, ENEMIES, PLAYER, QUESTS, COMBAT, BOARD, SAIL, HANDLING, FLEET, SHIP, AUTOPILOT, fleetTypes } from '../js/config.js';
 import { collisionCircles } from '../js/world.js';
 import { planRoute, clearSegment } from '../js/autopilot.js';
-import { shipUnlocked, upgradeCost } from '../js/economy.js';
+import { shipUnlocked } from '../js/economy.js';
+import { equivalentLevel,playerStats,shipRank,upgradeCost } from '../js/progression.js';
+import { distance as dist } from '../js/math.js';
+
+const G=()=>window.__game;
 const UNLOAD={x:PORT.unload[0],z:PORT.unload[1]},YARD={x:PORT.yard[0],z:PORT.yard[1]};
 const R=[ENEMIES.zones[0].min,...ENEMIES.zones.map(zone=>zone.max)],COSTS=ENEMIES.gates;
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+
 const head=(from,to)=>Math.atan2(to.x-from.x,to.z-from.z);
 export function run({speed=4,minutes=40,optionalEvents=false}={}) {
   const g=G(); g.skipTitle?.(); g.timeScale(speed);
@@ -39,15 +42,11 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     if(lastPos&&Math.hypot(p.x-lastPos.x,p.z-lastPos.z)<.05&&mode!=='unload'&&mode!=='board') stuck++; else stuck=0;
     lastPos={x:p.x,z:p.z};
     if(stuck>60){note(`STUCK at ${p.x.toFixed(0)},${p.z.toFixed(0)} mode ${mode}`);stuck=0;}
-    // Save enough for the next hull and to outfit it before leaving the yard.
-    const ids=Object.keys(FLEET).filter(id=>id!=='brig'),activeIndex=ids.indexOf(s.activeShip);
-    const nextId=ids[activeIndex+1],next=FLEET[nextId];
-    const canFit=next&&p.cargo<=next.cargo;
-    const kit=next?[3,4,2,2].reduce((sum,level,i)=>sum+
-      Array.from({length:level-1},(_,j)=>upgradeCost(i,j+1)).reduce((a,b)=>a+b,0),0):0;
-    const ready=next&&shipUnlocked(s,next);
-    const buying=ready&&s.gold>=next.gold+kit&&s.gems>=next.gems;
-    if((buying||nextId&&s.ownedShips.includes(nextId))&&p.hp>0){
+    const nextId=fleetTypes[fleetTypes.indexOf(s.activeShip)+1],next=FLEET[nextId];
+    const maxed=p.levels.every(level=>level===PLAYER.maxLevel);
+    const buying=next&&shipUnlocked(s,next)&&s.gold>=next.gold&&s.gems>=next.gems;
+    if(maxed&&(buying||s.ownedShips.includes(nextId))&&p.hp>0){
+      const canFit=p.cargo<=playerStats([1,1,1,1],nextId).cargo;
       if(!canFit){mode='unload';approach(p,UNLOAD,PORT.radius-1);return;}
       if(dist(p,YARD)>PORT.radius-1||p.speed>=PORT.speed){
         mode='yard';approach(p,YARD,PORT.radius-1);return;
@@ -65,19 +64,23 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
         if(!s.escorts[slot]&&g.assignEscort(slot,available[0])){available.shift();note('assigned escort');}
       }
     }
-    const canBuy=p.levels.some((lv,i)=>lv<PLAYER.maxLevel&&s.gold>=upgradeCost(i,lv));
+    const price=(i,lv)=>upgradeCost(i,lv,s.activeShip);
+    const canBuy=p.levels.some((lv,i)=>lv<PLAYER.maxLevel&&s.gold>=price(i,lv));
     if(s.quest.key==='upgrade'&&canBuy&&(dist(p,YARD)>PORT.radius-1||p.speed>=PORT.speed)){
       mode='yard';approach(p,YARD,PORT.radius-1);return;
     }
     // buy upgrades: cheapest first, prioritize cannon/hull
-    for(let k=0;k<3;k++){
-      const bias=[.5,0,1,1.5];const order=[1,0,2,3].sort((a,b)=>p.levels[a]+bias[a]-p.levels[b]-bias[b]);
+    for(let k=0;k<3&&p.hp>0;k++){
+      const current=g.state();
+      const levels=current.player.levels;
+      const bias=[.5,0,1,1.5];const order=[1,0,2,3].sort((a,b)=>levels[a]+bias[a]-levels[b]-bias[b]);
       // keep gold reserve for gates when needed
       const gateIdx=s.unlocked.indexOf(false);
-      const gateReserve=(s.quest.key!=='upgrade'&&gateIdx>=0&&p.levels.reduce((a,b)=>a+b,0)-4>=(gateIdx?11:5))?COSTS[gateIdx][0]:0;
-      const shipReserve=ready&&s.gems>=next.gems&&p.levels[0]+p.levels[1]>=8?next.gold+kit:0;
-      const reserve=Math.max(gateReserve,shipReserve);
-      for(const i of order){ if(p.levels[i]>=PLAYER.maxLevel||g.state().gold-reserve<upgradeCost(i,g.state().player.levels[i])) continue; if(g.upgrade(i)) {note(`upgrade ${i}`);break;} }
+      const progress=levels.reduce((sum,level)=>sum+equivalentLevel(shipRank(s.activeShip,level))-1,0);
+      const reserve=(gateIdx===1||gateIdx===0&&s.quest.key==='gate')&&progress>=(gateIdx?11:5)?COSTS[gateIdx][0]:0;
+      const upgrade=order.find(i=>levels[i]<PLAYER.maxLevel&&current.gold-reserve>=price(i,levels[i]));
+      if(upgrade===undefined||!g.upgrade(upgrade)) break;
+      note(`upgrade ${upgrade}`);
     }
     // gate unlocking
     const gi=s.unlocked.indexOf(false);
@@ -140,7 +143,10 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
         return;
       }
     }
-    const power=p.levels[0]+p.levels[1]+(FLEET[s.activeShip].guns-1)*3;
+    const [hull,cannon]=p.levels.map(level=>equivalentLevel(shipRank(s.activeShip,level)));
+    const spec=FLEET[s.activeShip];
+    const guns=spec.guns*PLAYER.cooldown/(spec.cooldown??PLAYER.cooldown);
+    const power=hull+cannon+(guns-1)*3;
     const ok=e=>!e.dead&&Math.hypot(e.x,e.z)<zoneMax-2&&(e.type==='merchant'||(e.type==='sloop'&&power>=7)||((e.type==='galleon')&&power>=18)||(e.type==='boss'&&power>=24));
     const list=s.enemies.filter(ok).sort((a,b)=>Number(b.type===key)-Number(a.type===key)||(b.crippled-a.crippled)||dist(p,a)-dist(p,b));
     const e=list[0];

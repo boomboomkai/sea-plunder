@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
-import { totalLevel } from './economy.js';
+import { totalRank } from './progression.js';
 import { createFormationPilot,moveEscort } from './formation.js';
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { labelFor } from './enemies.js';
 import { screenPosition } from './vfx.js';
 import { createSovereign } from './sovereignVisual.js';
+import { distance } from './math.js';
 
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const polar=(p,a,r)=>({x:p.x+Math.sin(a)*r,z:p.z+Math.cos(a)*r});
 const {clamp,lerp}=THREE.MathUtils;
@@ -431,7 +431,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       if(!alive(player)) clear(t,false);
       return;
     }
-    if(data.quest.index<E.unlockQuest&&totalLevel(data.levels)<E.unlockLevel) return;
+    if(data.quest.index<E.unlockQuest&&totalRank(data.activeShip,data.levels)<E.unlockRank) return;
     const quest=quests.snapshot().key;
     const forced=EVENT_KEYS.find(name=>quest==='event:'+name);
     if(forced){

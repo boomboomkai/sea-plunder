@@ -1,8 +1,7 @@
 import { FLEET_ORDERS, WORLD } from './config.js';
+import { distance, clamp } from './math.js';
 
 const C=FLEET_ORDERS;
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 export function formationSlot(leader,slot,formation,out){
   const row=1+Math.floor(slot/2);
@@ -18,7 +17,7 @@ export function fleetClearance(a,b){
   return Math.max(a.radius+b.radius,Math.max(a.length,b.length)*C.clearance);
 }
 
-export function clearFleetPosition(ship,x,z,circles,ships,zone){
+function clearFleetPosition(ship,x,z,circles,ships,zone){
   const r=Math.hypot(x,z);
   if(r>(zone?.max??WORLD.edge)-ship.radius||r<(zone?.min??-Infinity)+ship.radius) return false;
   for(const c of circles) if(Math.hypot(x-c.x,z-c.z)<c.r+ship.radius) return false;

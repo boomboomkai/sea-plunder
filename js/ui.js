@@ -1,9 +1,10 @@
 import { CHAPTERS, QUESTS, ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
-import { playerStats, totalLevel, upgradeCost, canAffordUpgrade } from './economy.js';
+import { canAffordUpgrade } from './economy.js';
+import { playerStats, totalRank, upgradeCost } from './progression.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
-import { FLEET_TACTICS } from './config.js';
+import { FLEET_TACTICS, fleetTypes } from './config.js';
 import { createShipyard } from './shipyard.js';
 
 const get=id=>document.getElementById(id);
@@ -47,8 +48,7 @@ function statChips(stats,next,index){
     case 1:return change('傷害',stats.damage,next.damage)+
       change('單側',`${stats.guns} 砲`,`${next.guns} 砲`);
     case 2:return change('貨艙',`${stats.cargo} 箱`,`${next.cargo} 箱`);
-    default:return change('航速',stats.speed.toFixed(1),next.speed.toFixed(1))+
-      change('轉向',stats.turn.toFixed(2),next.turn.toFixed(2));
+    default:return change('航速',stats.speed.toFixed(2),next.speed.toFixed(2));
   }
 }
 
@@ -108,18 +108,19 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     fleetOrder(FLEET_TACTICS[(FLEET_TACTICS.indexOf(data.fleetTactic)+1)%FLEET_TACTICS.length]);
   });
   function refreshUpgrade(){
-    get('upgrade-total').textContent=`${shipyard.activeName()}・總等級 ${totalLevel(data.levels)}　・　金幣 ${coins.format(data.gold)}`;
+    get('upgrade-total').textContent=`${shipyard.activeName()}・裝備總階級 ${totalRank(data.activeShip,data.levels)}　・　金幣 ${coins.format(data.gold)}`;
     cards.forEach(({name,title,levels,stats,button},i)=>{
       const level=data.levels[i],max=level>=PLAYER.maxLevel;
       const nextLevels=data.levels.slice();
       nextLevels[i]++;
-      title.textContent=`${name} ${level} 級`;
+      title.textContent=`${name} Lv.${level} / ${PLAYER.maxLevel}`;
       levels.forEach((pip,j)=>pip.classList.toggle('active',j<level));
       const current=player.stats;
       stats.innerHTML=statChips(current,max?current:playerStats(nextLevels,data.activeShip),i);
-      const cost=upgradeCost(i,level);
+      if(max&&data.activeShip!==fleetTypes.at(-1)) stats.append(' 購買下一艘船可繼續變強');
+      const cost=upgradeCost(i,level,data.activeShip);
       button.classList.toggle('maxed',max);
-      button.lastElementChild.textContent=max?'滿級':priceText(cost);
+      button.lastElementChild.textContent=max?'已滿級':priceText(cost);
       button.disabled=max||data.gold<cost;
       button.setAttribute('aria-label',max?`${name}已滿級`:`花費 ${priceText(cost)} 金幣升級${name}`);
     });

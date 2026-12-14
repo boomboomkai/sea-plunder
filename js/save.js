@@ -1,7 +1,7 @@
-import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
+import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
+import { curveCost,playerStats,shipRank,STAT_BANDS,validLevel } from './progression.js';
 
-export const validLevel=value=>Math.min(PLAYER.maxLevel,Math.max(1,Math.floor(Number(value)||1)));
 const number=(value,fallback=0)=>Number.isFinite(value)&&value>=0?Math.min(value,Number.MAX_SAFE_INTEGER):fallback;
 const int=value=>Math.floor(number(value));
 const volume=(value,fallback)=>Math.min(1,number(value,fallback));
@@ -11,20 +11,51 @@ const statKeys=['boarded','earned','sunk','monsters','pickup','unloadCrates','me
 const days=value=>Number.isSafeInteger(value)?value:-1;
 
 const cleanLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>validLevel(levels?.[i]));
+const legacyLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>Math.min(20,Math.max(1,Math.floor(Number(levels?.[i])||1))));
+const statKeysBySlot=['hp','damage','cargo','speed'];
+
+function migrateEquipment(id,source){
+  const ship=FLEET[id], base=[ship.hp,PLAYER.damage,ship.cargo,ship.speed];
+  const oldStat=(index,level)=>[
+    Math.round(base[0]*PLAYER.hpGrowth**(level-1)),Math.round(base[1]*PLAYER.damageGrowth**(level-1)),
+    base[2]+PLAYER.cargoStep*(level-1),base[3]+PLAYER.speedStep*(level-1)
+  ][index];
+  let refund=0;
+  const levels=legacyLevels(source).map((oldLevel,index)=>{
+    const key=statKeysBySlot[index], target=oldStat(index,oldLevel);
+    const start=shipRank(id,1)-1, band=STAT_BANDS.slice(start,start+PLAYER.maxLevel);
+    for(let level=2;level<=oldLevel;level++){
+      if(oldStat(index,level)>band.at(-1)[key]) refund+=curveCost(index,level-1);
+    }
+    let closest=0;
+    for(let i=1;i<band.length;i++){
+      if(Math.abs(band[i][key]-target)<Math.abs(band[closest][key]-target)) closest=i;
+    }
+    return closest+1;
+  });
+  return {levels,refund};
+}
 
 export function cleanSave(raw={}) {
-  const oldLevels=cleanLevels(raw.levels);
+  const upgrading=raw.version!==SAVE.version;
+  const oldLevels=legacyLevels(raw.levels);
   const oldTotal=oldLevels.reduce((sum,level)=>sum+level-1,0);
   const oldTier=Number.isInteger(raw.tier)?Math.max(0,Math.min(LEGACY_SHIPS.length-1,raw.tier)):
     PLAYER.tierLevels.filter(level=>oldTotal>=level).length;
   const legacyShip=LEGACY_SHIPS[oldTier];
   const fleet={};
+  let gold=int(raw.gold);
+  const legacyStarter=[0,0,0,0];
   for(const id of fleetTypes){
     const spec=FLEET[id];
     if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):id==='brig'||spec.tier>FLEET[legacyShip].tier)) continue;
     const record=raw.fleet?.[id];
+    const source=raw.fleet?record?.levels:id===legacyShip?oldLevels:null;
+    const equipment=upgrading?migrateEquipment(id,source):{levels:cleanLevels(record?.levels),refund:0};
+    gold+=equipment.refund;
+    if(upgrading) legacyLevels(source).forEach((level,index)=>{legacyStarter[index]=Math.max(legacyStarter[index],level);});
     fleet[id]={
-      levels:cleanLevels(raw.fleet?record?.levels:id===legacyShip?oldLevels:null),
+      levels:equipment.levels,
       paint:Object.fromEntries(Object.entries(PAINT).flatMap(([zone,{colors}])=>{
         const swatch=record?.paint?.[zone];
         return Number.isInteger(swatch)&&colors[swatch]?[[zone,swatch]]:[];
@@ -47,11 +78,19 @@ export function cleanSave(raw={}) {
     return Object.hasOwn(fleet,id)&&ready>time?[[id,Math.min(ready,time+FLEET_ORDERS.respawn)]]:[];
   }));
   const levels=fleet[activeShip].levels;
-  const limit=FLEET[activeShip].cargo+(levels[2]-1)*PLAYER.cargoStep;
+  const limit=upgrading?Math.max(playerStats(levels,activeShip).cargo,FLEET[activeShip].cargo+
+    (legacyLevels(raw.fleet?raw.fleet[activeShip]?.levels:oldLevels)[2]-1)*PLAYER.cargoStep):Infinity;
   const quest={...raw.quest,index:int(raw.quest?.index),progress:int(raw.quest?.progress)};
   if(raw.quest?.legacy) quest.legacy=Array.from({length:QUESTS.length},(_,i)=>int(raw.quest.legacy[i]));
+  if(upgrading){
+    for(const [index,slot] of [[4,2],[6,1]]){
+      if(quest.index>index||legacyStarter[slot]<=1) continue;
+      quest.legacy??=Array(QUESTS.length).fill(0);
+      quest.legacy[index]=Math.max(quest.legacy[index],Math.min(4,legacyStarter[slot]));
+    }
+  }
   return {
-    ...raw, version:SAVE.version, gold:int(raw.gold), gems:int(raw.gems), fleet, activeShip, levels, fleetTech, escorts, escortRecovery,
+    ...raw, version:SAVE.version, gold:int(gold), gems:int(raw.gems), fleet, activeShip, levels, fleetTech, escorts, escortRecovery,
     fleetFormation:raw.fleetFormation==='line'?'line':'v',
     fleetTactic:FLEET_TACTICS.includes(raw.fleetTactic)?raw.fleetTactic:'surround',
     cargo:Array.isArray(raw.cargo)?raw.cargo.slice(0,limit).map(int).filter(Boolean):[],
@@ -61,7 +100,6 @@ export function cleanSave(raw={}) {
     eventClears:Object.fromEntries(EVENT_KEYS.flatMap(key=>Number.isFinite(raw.eventClears?.[key])?[[key,number(raw.eventClears[key])]]:[])),
     bossDefeated:raw.bossDefeated===true, victorySeen:raw.victorySeen===true, tutorial:Math.min(TUTORIAL.done,int(raw.tutorial)),
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,
-    upgradeHintElapsed:Math.min(UI.upgradeHintTime,number(raw.upgradeHintElapsed)),
     stats:{...raw.stats,time,...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
     achievements:Object.fromEntries(ACHIEVEMENTS.filter(({id})=>raw.achievements?.[id]===true).map(({id})=>[id,true])),
     daily:{
@@ -86,7 +124,8 @@ export function cleanSave(raw={}) {
 }
 
 function migrateV1(raw){
-  const data=cleanSave(raw),{levels,unlocked,quest}=data;
+  const data=cleanSave(raw),{unlocked,quest}=data;
+  const levels=legacyLevels(raw.levels);
   const oldIndex=quest.index, oldProgress=quest.progress;
   const proven=(index,goal)=>oldIndex>index?goal:oldIndex===index?Math.min(oldProgress,goal):0;
   // Resume at the first unproven v2 objective. Credit only evidence recorded by v1:
@@ -100,7 +139,7 @@ function migrateV1(raw){
   ];
   quest.index=QUESTS.findIndex(([, ,goal],i)=>(legacy[i]??0)<goal);
   quest.progress=legacy[quest.index]??0;
-  quest.legacy=legacy.map((count,i)=>i>quest.index?count:0);
+  quest.legacy=legacy.map((count,i)=>i>=quest.index?count:0);
   data.victorySeen=false;
   return data;
 }
@@ -109,7 +148,7 @@ export function loadSave() {
   try {
     const raw=JSON.parse(localStorage.getItem(SAVE.key));
     if(raw?.version===SAVE.version) return cleanSave(raw);
-    if(raw?.version===2||raw?.version===3||raw?.version===4) return cleanSave(raw);
+    if([2,3,4,5].includes(raw?.version)) return cleanSave(raw);
     if(raw?.version===1) return migrateV1(raw);
   } catch { /* Storage can be disabled or the record can be corrupt. */ }
   return null;

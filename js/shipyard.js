@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { FLEET, FLEET_ORDERS, escortSlots, PAINT, PLAYER, SHIP } from './config.js';
-import { paintStyle, playerStats, shipUnlocked } from './economy.js';
+import { FLEET, FLEET_ORDERS, escortSlots, PAINT, PLAYER, SHIP, fleetTypes } from './config.js';
+import { paintStyle, shipUnlocked } from './economy.js';
+import { playerStats } from './progression.js';
 import { shipHandling } from './ship.js';
 import { buildShip, disposeShip, update } from './shipModel.js';
 
@@ -9,10 +10,9 @@ export function createShipyard(data,actions,close,fleet){
   const canvas=get('yard-preview'),details=get('yard-details'),ships=get('yard-ships');
   const fleetPanel=get("yard-fleet");
   const tabs=[...get('yard-tabs').querySelectorAll('button')];
-  const ids=Object.keys(FLEET);
-  const types=Object.values(FLEET);
-  const maxBase=stat=>Math.max(...types.map(type=>type[stat]));
-  const maxRadius=Math.max(...types.map(type=>shipHandling({stats:type,length:SHIP.tiers[type.tier][0]}).radius));
+  const ids=fleetTypes;
+  const starter=PLAYER.baseCosts.map(()=>1);
+  const maxed=starter.map(()=>PLAYER.maxLevel);
   const money=new Intl.NumberFormat('zh-TW');
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const previewScene=new THREE.Scene();
@@ -34,11 +34,10 @@ export function createShipyard(data,actions,close,fleet){
         '<p>購買這艘船後即可塗裝。</p>';
       return;
     }
-    const stats=playerStats(record?.levels??PLAYER.baseCosts.map(()=>1),selected);
+    const min=playerStats(starter,selected), max=playerStats(maxed,selected);
+    const stats=record?playerStats(record.levels,selected):min;
     const radius=shipHandling({stats,length:SHIP.tiers[spec.tier][0]}).radius;
-    const values=[['耐久',stats.hp,maxBase('hp')],['貨艙',stats.cargo,maxBase('cargo')],
-      ['航速',Number(stats.speed.toFixed(1)),maxBase('speed')],['單側火砲',stats.guns,maxBase('guns')],
-      ['轉彎半徑',Number(radius.toFixed(1)),maxRadius]];
+    const values=[['耐久','hp'],['單發傷害','damage'],['貨艙','cargo'],['航速','speed']];
     const unlocked=shipUnlocked(data,spec), atYard=actions.atYard(), active=data.activeShip===selected;
     const fits=data.cargo.length+actions.pendingCargo.length<=stats.cargo;
     const affordable=data.gold>=spec.gold&&data.gems>=spec.gems;
@@ -47,8 +46,12 @@ export function createShipyard(data,actions,close,fleet){
     const zone=spec.zone===2?'王冠深海':'骷髏海峽';
     const description=active?'':!unlocked&&!record?`解鎖${zone}・完成主線第 ${spec.quest} 項任務`:
       !atYard?'請停靠造船廠':record&&recovering?'護衛艦正在港灣重整':record&&!fits?'請先卸貨，再更換船艦':!record&&!affordable?'金幣或寶石不足':'';
-    details.innerHTML=`<strong>${spec.name}</strong><div class="yard-stats">${values.map(([label,value,max])=>
-      `<div><span>${label}</span><span class="yard-meter"><i style="width:${Math.min(1,value/max)*100}%"></i></span><b>${value}</b></div>`).join('')}</div>
+    details.innerHTML=`<strong>${spec.name}</strong><small>Lv.1–Lv.${PLAYER.maxLevel} 數值範圍</small>
+      <div class="yard-stats">${values.map(([label,key])=>
+        `<div><span>${label}</span><b>${min[key]}–${max[key]}</b></div>`).join('')}
+        <div><span>單側火砲</span><b>${stats.guns}</b></div>
+        <div><span>轉彎半徑</span><b>${radius.toFixed(1)}</b></div>
+      </div>
       <small>${record?'已擁有':price}${description?'・'+description:''}</small>
       <button class="primary-button" type="button" data-yard-action="${record?'switch':'buy'}"
         ${active||!atYard||(record?!fits||recovering:!unlocked||!affordable)?'disabled':''}>${active?'使用中':record?'出航':'購買'}</button>`;

@@ -103,7 +103,7 @@ function tutorialStage(stage,celebrate=true){
   if(stage===TUTORIAL.done) data.upgradeHintSeen=true;
   if(celebrate){
     ui.tutorialPop(now);
-    vfx.emit('evolution',player.x,player.root.position.y+1,player.z,4);
+    vfx.emit('tutorialComplete',player.x,player.root.position.y+1,player.z,4);
   }
   save();
 }
@@ -219,7 +219,7 @@ const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,fx);
 const quests=createQuests(data,reward=>{
   economy.credit(reward.gold,reward.gems,false);
   if(reward.chapter) ui.toast(reward.chapter+'・完成',now,true);
-  if(reward.victory) victoryAt=now+PORT.evolution;
+  if(reward.victory) victoryAt=now+PORT.victoryDelay;
   ui.reward(reward);
   audio.play('quest');
 });
@@ -319,7 +319,7 @@ const pilot=createAutopilot({
   setSail(sail){player.setSail(sail);joystick.updateSails();},
   sound:audio.play
 });
-export const isAutopilot=pilot.isAutopilot;
+const isAutopilot=pilot.isAutopilot;
 const flagPosition=new THREE.Vector3();
 
 function renderEvents(dt){

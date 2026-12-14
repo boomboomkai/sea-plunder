@@ -8,7 +8,7 @@ import { gunPosition } from './shipModel.js';
 const sides=[-1,1];
 const {clamp}=THREE.MathUtils;
 
-export function withinArc(ship,target,side) {
+function withinArc(ship,target,side) {
   const x=target.x-ship.x,z=target.z-ship.z;
   return x*x+z*z<=C.range*C.range &&
     Math.abs(angleDifference(Math.atan2(x,z),ship.heading+side*Math.PI/2))<=C.halfAngle;
