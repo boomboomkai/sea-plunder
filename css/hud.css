@@ -1564,3 +1564,17 @@ input, textarea, [contenteditable=true] { -webkit-user-select: text; user-select
 #yard-repair .repair-short { color: #8f171a; }
 #yard-repair .repair-short:disabled { color: #8f171a; opacity: 1; }
 #yard-depart { align-self: center; min-width: 7em; margin-top: 5px; }
+
+/* Guide toggle: small square under the minimap; 返航 beside the minimap, top-aligned. */
+.quest-dock > #guide-toggle { justify-self: start; width: 40px; height: 40px; min-width: 0; pointer-events: auto; }
+#pilot-return {
+  position: fixed;
+  z-index: 3;
+  top: var(--safe-top);
+  left: calc(var(--safe-left) + var(--map-size) + 8px);
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: calc(14px * var(--ui-scale));
+  white-space: nowrap;
+}
+body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #pilot-return { display: none; }

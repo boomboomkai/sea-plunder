@@ -89,7 +89,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   function setGuide(open){
     data.settings.guideOpen=open;
-    questDetails.hidden=returnButton.hidden=!open;
+    questDetails.hidden=!open;
     if(!open){
       hint.hidden=true;
       get('tutorial-hand').hidden=true;

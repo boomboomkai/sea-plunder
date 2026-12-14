@@ -82,6 +82,7 @@
       <button id="pause" class="pause" type="button" aria-label="暫停"></button>
     </header>
     <div class="location"><svg class="icon " aria-hidden="true"><use href="#sp-flag"/></svg><span id="location"></span><span class="sink-count" title="沉沒敵船"><svg class="icon " aria-hidden="true"><use href="#sp-skull"/></svg> <output id="sink-count" aria-label="沉沒敵船">0</output></span></div>
+    <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
     <div class="quest-dock">
       <button id="guide-toggle" class="primary-button" type="button" aria-expanded="false"
         aria-controls="quest-details hint pilot-return" aria-label="顯示任務與提示">
@@ -198,7 +199,6 @@
         <button id="yard-upgrade" class="primary-button" type="button">查看升級</button>
       </aside>
       <div id="pilot-controls">
-        <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R" hidden>返航</button>
         <div id="pilot-badge" hidden><span role="status">自動返航中</span><button class="primary-button" id="pilot-cancel" type="button" aria-label="取消自動航行">×</button></div>
         <button id="pilot-resume" class="primary-button" type="button" hidden>返回先前目標</button>
       </div>
