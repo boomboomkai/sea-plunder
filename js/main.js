@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, AUTOPILOT } from './config.js';
+import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
@@ -8,8 +8,9 @@ import { createEnemies } from './enemies.js';
 import { createMonsters } from './monsters.js';
 import { createEvents,trophyStyle } from './events.js';
 import { createCombat } from './combat.js';
-import { createVfx,createWake } from './vfx.js';
-import { createEconomy,inHarbor,playerStats,paintStyle } from './economy.js';
+import { createFleet } from './fleet.js';
+import { createVfx,createWake,screenPosition } from './vfx.js';
+import { createEconomy,inHarbor,playerStats,paintStyle,lootUnits } from './economy.js';
 import { createBoarding } from './boarding.js';
 import { createGates,createQuests } from './quests.js';
 import { createNavigation } from './navigation.js';
@@ -68,6 +69,8 @@ const player=new Ship(scene,{x:WORLD.start[0],z:WORLD.start[1],heading:WORLD.sta
 const vfx=createVfx(scene,overlay,feel);
 const enemies=createEnemies(scene,overlay,player,collisionCircles,vfx,data.unlocked);
 const ships=[player,...enemies.ships];
+const combatShips=[],extraTargets=[],fleetTargets=[];
+const visibleAt=(x,z)=>!!screenPosition(camera,x,1,z);
 const focus=new THREE.Vector2(player.x,player.z);
 let active=false,started=false,saving=true,now=0,seaTime=0,lastFrame,fps=60,lastSave=0;
 const FALLBACK_FPS=24,FALLBACK_DURATION=8;
@@ -150,8 +153,23 @@ const fx={
     if(!targetIds.has(actor)) targetIds.set(actor,++nextTargetId);
     lastTarget={type,id:targetIds.get(actor),life:actor.life,t};
   },
-  sunk(ship){
+  damaged(actor,t){lastDamaged={actor,life:actor.life,t};},
+  fleetChanged:()=>fleet.invalidate(),
+  sunk(ship,byEscort=false){
+    if(ship.friendlyEscort){
+      fleet.lost(ship);
+      vfx.emit('splash',ship.x,ship.root.position.y,ship.z);
+      return;
+    }
     if(ship!==player){
+      if(byEscort&&ship.enemyType&&!ship.endless){
+        const {gold,gems,cargo}=ship.loot;
+        const count=Math.max(1,Math.round(cargo*BOARD.salvage));
+        economy.drop(lootUnits(Math.round(gold*BOARD.salvage),count),ship.x,ship.z,now);
+        economy.credit(0,gems);
+        fx.enemySunk(ship.enemyType);
+        if(ship.enemyType!=='boss') progress(ship.enemyType,1);
+      }
       if(feel()&&ship.model){
         hitstop();
         sinkLeft=FEEL.sinkTime;
@@ -275,13 +293,16 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
 const tutorial=createTutorial(scene,player,data,enemies,economy);
 const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,enemies.brains,quests,gates,economy,data,monsters.actors,events.site);
 const exploration=createExploration(data);
-const minimap=createMinimap(get('minimap'),{player,data,ships,monsters,events,endless,gates,economy,navigation,exploration});
-const drawChart=createChart(get('chart-canvas'),get('chart-progress'),{player,data,gates,navigation,events,endless,exploration});
+const fleet=createFleet(scene,overlay,player,data,collisionCircles,camera,{
+  atYard:economy.atYard,save,sound:audio.play,remove(ship){combat.removeShips([ship]);}
+});
+const minimap=createMinimap(get('minimap'),{player,data,ships,escorts:fleet.ships,monsters,events,endless,gates,economy,navigation,exploration});
+const drawChart=createChart(get('chart-canvas'),get('chart-progress'),{player,data,gates,navigation,events,endless,exploration,escorts:fleet.ships});
 const dailyPanel=get('daily-panel');
 const eventBanner=get('event-banner'),eventBoss=get('event-boss'),eventName=get('event-name');
 const eventTrail=get('event-trail'),eventFill=get('event-fill'),eventPhase=get('event-phase'),eventShield=get('event-shield'),eventSlow=get('event-slow'),eventFlash=get('event-flash');
 let eventZoom=1,eventFocusX=0,eventFocusZ=0,displayedBoss=null,displayedHealth=-1;
-let debugSteering=null,debugEvent=false,flagFlameAt=0,lastTarget=null,nextTargetId=0;
+let debugSteering=null,debugEvent=false,flagFlameAt=0,lastTarget=null,lastDamaged=null,nextTargetId=0;
 const targetIds=new WeakMap();
 const pilot=createAutopilot({
   player,circles:collisionCircles,quest:quests.snapshot,event:events.siteIdentity,
@@ -378,6 +399,7 @@ const ui=createUI(data,player,quests,gates,{
   click:()=>audio.play('click'),upgrade:economy.upgrade,save,restart,
   retention,endless,
   shipyard:economy,
+  fleet,
   autopilotMode:pilot.mode,canResume:()=>pilot.canResume(now),
   returnToPort(){
     if(!active||endless.active||player.deadAt!==null) return;
@@ -490,15 +512,32 @@ function simulate(dt){
   if(isAutopilot()&&joystick.isSteering()) pilot.stop();
   const steering=pilot.update(now,navigation.questTarget);
   player.move(debugSteering??steering??joystick.read(dt),dt);
-  enemies.step(now,dt);
-  const combatShips=endless.active?[player,...endless.ships]:events.ships.length?[...ships,...events.ships]:ships;
-  resolveCollisions(combatShips,collisionCircles);
+  fleet.sync();
+  combatShips.length=0;
+  extraTargets.length=0;
+  fleetTargets.length=0;
+  if(endless.active){
+    combatShips.push(player,...endless.ships);
+    extraTargets.push(...endless.targets);
+  } else {
+    combatShips.push(...ships,...events.ships);
+    extraTargets.push(...monsters.targets,...events.targets);
+  }
+  if(fleet.ships.length){
+    fleetTargets.push(...combatShips,...extraTargets);
+    combatShips.push(...fleet.ships);
+    const recent=lastDamaged&&now-lastDamaged.t<=FLEET_ORDERS.targetMemory&&lastDamaged.actor.life===lastDamaged.life&&
+      fleetTargets.includes(lastDamaged.actor)?lastDamaged.actor:null;
+    fleet.step(now,dt,combatShips,fleetTargets,recent,isAutopilot()||(!endless.active&&boarding.inside()));
+  }
+  enemies.step(now,dt,combatShips,visibleAt,endless.active);
   enemies.constrain();
+  resolveCollisions(combatShips,collisionCircles);
   if(!debugEvent&&!endless.active) gates.step(now,dt);
   if(!endless.active&&player.deadAt===null) exploration.update(player.x,player.z,now);
   seaFog.step(now,dt,endless.active);
   monsters.step(now,dt,endless.active);
-  combat.update(combatShips,now,endless.active?endless.targets:events.targets.length?[...monsters.targets,...events.targets]:monsters.targets);
+  combat.update(combatShips,now,extraTargets);
   if(player.deadAt!==null) endless.sunk();
   events.step(now,dt);
   if(debugEvent&&!events.state(now).boss) debugEvent=false;
@@ -581,6 +620,7 @@ function frame(stamp){
     }
   }
   positionCamera(title?real:dt,real);
+  fleet.render(now,seaTime,dt,weather.night);
   const nearHarbor=inHarbor(player)||Math.hypot(player.x,player.z)<ENEMIES.zones[0].min+WEATHER.harborPadding;
   audio.setAmbience(special?'storm':nearHarbor?'harbor':weather.wet?'storm':'sea');
   audio.setMusic(title?'title':(endless.active||events.activeBoss())?'event'
@@ -605,6 +645,7 @@ function teleport(x,z){
   if(!Number.isFinite(x)||!Number.isFinite(z)) return;
   pilot.reset();
   lastTarget=null;
+  lastDamaged=null;
   player.x=x;player.z=z;player.vx=player.vz=0;
   focus.set(x,z);
   player.wake.clear();
@@ -619,7 +660,7 @@ if(debug){
       const {index,title,progress,goal,key}=quests.snapshot();
       return {
         player:{x,z,hp,heading,vx,vz,sail:player.sail,maxHp:stats.hp,speed:Math.hypot(vx,vz),cargo:data.cargo.length,cargoMax:stats.cargo,levels:data.levels.slice(),tier},
-        gold:data.gold,gems:data.gems,activeShip:data.activeShip,ownedShips:Object.keys(data.fleet),quest:{index,title,progress,goal,key},unlocked:data.unlocked.slice(),
+        gold:data.gold,gems:data.gems,activeShip:data.activeShip,ownedShips:Object.keys(data.fleet),escorts:data.escorts.slice(),fleetTech:data.fleetTech,quest:{index,title,progress,goal,key},unlocked:data.unlocked.slice(),
         enemies:enemies.brains.map(({type,level,ship})=>({type,level,x:ship.x,z:ship.z,hp:ship.hp,maxHp:ship.stats.hp,radius:ship.radius,crippled:ship.disabled,dead:ship.deadAt!==null})),fps,
         monsterKills:data.stats.monsters,stats:{...data.stats},tutorial:data.tutorial,
         achievements:{...data.achievements},daily:structuredClone(data.daily),endless:endless.state(now),
@@ -677,7 +718,7 @@ if(debug){
     },
     timeScale(value){if(Number.isFinite(value)) timeScale=Math.min(FLOW.debugScale,Math.max(0,value));},
     upgrade:i=>economy.upgrade(i),unlockGate:()=>gates.unlock(),
-    buyShip:economy.buyShip,switchShip:economy.switchShip,isAutopilot,
+    buyShip:economy.buyShip,switchShip:economy.switchShip,isAutopilot,assignEscort:fleet.assign,upgradeFleet:fleet.upgrade,
     steer(heading,throttle=1){
       if(heading==null){debugSteering=null;joystick.setEnabled(active&&!document.hidden);return;}
       const sail=SAIL.speeds.findIndex(speed=>throttle>=speed);

@@ -118,7 +118,7 @@ function lockedWash(ctx,max){
   ctx.restore();
 }
 
-export function createChart(canvas,label,{data,player,gates,navigation,events,endless,exploration}){
+export function createChart(canvas,label,{data,player,gates,navigation,events,endless,exploration,escorts}){
   const ctx=canvas.getContext('2d'),view=chartView(canvas);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const emblem=new Image();
@@ -175,6 +175,16 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
     const site=events.activeBoss()??events.site();
     if(site&&!endless.active) icon(ctx,'skull',x(site.x),y(site.z),1.35);
     ctx.save();
+    for(const ship of escorts){
+      if(ship.deadAt!==null) continue;
+      ctx.fillStyle='#147e79';
+      ctx.strokeStyle='#f4e9bd';
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.arc(x(ship.x),y(ship.z),5,0,Math.PI*2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.translate(px,py);
     ctx.rotate(Math.atan2(-sx*Math.sin(player.heading),sy*Math.cos(player.heading)));
     icon(ctx,'player',0,0,1.15);

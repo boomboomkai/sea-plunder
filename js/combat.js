@@ -64,11 +64,11 @@ function createFan(scene) {
 }
 
 export function createCombat(scene,player,vfx,fx,unlocked) {
-  const accessible=ship=>ship.debug||ship===player||ship.zoneIndex===0||unlocked[ship.zoneIndex-1];
+  const accessible=ship=>ship.friendlyEscort||ship.debug||ship===player||ship.zoneIndex===0||unlocked[ship.zoneIndex-1];
   const fans=sides.map(()=>createFan(scene));
   const geo=new THREE.SphereGeometry(C.ballRadius,7,5);
   const material=new THREE.MeshStandardMaterial({color:SHIP.iron,flatShading:true});
-  const shots=[],free=[];
+  const shots=[],free=[],targets=[];
   const circleGeometry=new THREE.CircleGeometry(1,AIM.circleSegments).rotateX(-Math.PI/2);
   function clearShot(shot){
     shot.mesh.visible=false;
@@ -88,7 +88,7 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
       fx.sound('shell_whistle',Math.hypot(player.x-x,player.z-z));
       shot.whistled=true;
     }
-    const radius=Math.max(AIM.hitRadius,player.radius*AIM.hullRadiusFactor);
+    const radius=Math.max(AIM.hitRadius,(shot.target.radius??0)*AIM.hullRadiusFactor);
     shot.mark.visible=true;
     shot.mark.scale.set(radius,1,radius);
     shot.mark.position.set(x,0,z);
@@ -107,14 +107,14 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
     const from=ship.muzzle(side,localX,localZ);
     from.y=waveHeight(ship.x,ship.z,t)+C.muzzleHeight*scale;
     const distance=Math.hypot(target.x-from.x,target.z-from.z);
-    const enemy=ship!==player, elite=ship.boss||ship.tier>=AIM.eliteTier;
-    const lead=enemy?THREE.MathUtils.lerp(AIM.minFlight,AIM.maxFlight,clamp(distance/C.range,0,1)):distance/C.flightSpeed;
+    const aimed=ship!==player, enemy=aimed&&!ship.friendlyEscort, elite=ship.boss||ship.tier>=AIM.eliteTier;
+    const lead=aimed?THREE.MathUtils.lerp(AIM.minFlight,AIM.maxFlight,clamp(distance/C.range,0,1)):distance/C.flightSpeed;
     const tx=target.x+target.vx*lead,tz=target.z+target.vz*lead;
     const dx=tx-from.x,dz=tz-from.z,l=Math.hypot(dx,dz)||1;
-    const spread=enemy?Math.sqrt(Math.random())*(ship.boss?AIM.spreadBoss:elite?AIM.spreadElite:AIM.spreadSmall):C.overshoot;
-    const angle=enemy?Math.random()*2*Math.PI:Math.atan2(dz,dx);
+    const spread=aimed?Math.sqrt(Math.random())*(ship.boss?AIM.spreadBoss:elite?AIM.spreadElite:AIM.spreadSmall):C.overshoot;
+    const angle=aimed?Math.random()*2*Math.PI:Math.atan2(dz,dx);
     const endX=tx+Math.cos(angle)*spread,endZ=tz+Math.sin(angle)*spread;
-    const duration=enemy?lead:Math.max(C.minFlight,(l+C.overshoot)/C.flightSpeed);
+    const duration=aimed?lead:Math.max(C.minFlight,(l+C.overshoot)/C.flightSpeed);
     let shot=free.pop();
     if(!shot){
       const mesh=new THREE.Mesh(geo,material);
@@ -124,9 +124,9 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
     shot.mesh.position.set(from.x,from.y,from.z);
     shot.mesh.visible=true;
     Object.assign(shot,{
-      ship,from,dx:endX-from.x,dz:endZ-from.z,damage:ship.stats.damage*(enemy?(elite?AIM.damageElite:AIM.damageSmall):1),
+      ship,target,targetLife:target.life,from,dx:endX-from.x,dz:endZ-from.z,damage:ship.stats.damage*(enemy?(elite?AIM.damageElite:AIM.damageSmall):1),
       warned:enemy&&elite,whistled:false,
-      waterY:waveHeight(endX,endZ,t+duration),apex:enemy?AIM.gravity*duration**2/8:Math.max(C.minApex,distance*C.apexRatio),
+      waterY:waveHeight(endX,endZ,t+duration),apex:aimed?AIM.gravity*duration**2/8:Math.max(C.minApex,distance*C.apexRatio),
       duration,start:t,smoke:t,lastX:from.x,lastY:from.y,lastZ:from.z
     });
     shots.push(shot);
@@ -142,7 +142,8 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
   function choose(ship,candidates,side) {
     let chosen=null, range=Infinity;
     for(const target of candidates){
-      if(!accessible(target)||target===ship||target.deadAt!==null||target.disabled||(ship!==player&&target!==player)||!withinArc(ship,target,side)) continue;
+      if(!accessible(target)||target===ship||target.deadAt!==null||target.disabled||!withinArc(ship,target,side)) continue;
+      if(ship===player?target.friendlyEscort:target!==player&&(!target.friendlyEscort||inHarbor(target))) continue;
       const distance=Math.hypot(target.x-ship.x,target.z-ship.z);
       if(distance<range){chosen=target;range=distance;}
     }
@@ -158,7 +159,9 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
       }
     },
     update(ships,t,extraTargets=[]) {
-      const targets=extraTargets.length?[...ships,...extraTargets]:ships;
+      targets.length=0;
+      for(const target of ships) targets.push(target);
+      for(const target of extraTargets) targets.push(target);
       const safe=inHarbor(player), firingPlayer=!safe&&player.deadAt===null;
       for(const ship of ships){
         if(ship!==player&&!firingPlayer) for(const side of ship.broadsides) side.queue=null;
@@ -167,7 +170,10 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         if(!accessible(ship)||ship.deadAt!==null||ship.disabled||ship.stats.guns===0||(ship!==player&&!firingPlayer)) continue;
         for(let i=0;i<sides.length;i++){
           const side=sides[i];
-          const state=ship.broadsides[i],target=choose(ship,ship===player?targets:ships,side);
+          const state=ship.broadsides[i];
+          const needsTarget=ship===player||(!state.queue&&t>=state.ready);
+          const target=!needsTarget?null:ship.friendlyEscort?(ship.fleetTarget?.deadAt===null&&!ship.fleetTarget.disabled&&
+            withinArc(ship,ship.fleetTarget,side)?ship.fleetTarget:null):choose(ship,ship===player?targets:ships,side);
           if(ship===player) fans[i].update(ship,side,!!target,t);
           if(!state.queue&&target&&t>=state.ready){
             state.queue={target,start:t,index:0};
@@ -187,15 +193,21 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         const x=shot.from.x+shot.dx*q,z=shot.from.z+shot.dz*q;
         const y=THREE.MathUtils.lerp(shot.from.y,shot.waterY,q)+4*shot.apex*q*(1-q);
         shot.mesh.position.set(x,y,z);
-        const enemy=shot.ship!==player;
+        const escort=shot.ship.friendlyEscort;
+        const enemy=shot.ship!==player&&!escort;
         const endX=shot.from.x+shot.dx,endZ=shot.from.z+shot.dz;
-        const radius=Math.max(AIM.hitRadius,player.radius*AIM.hullRadiusFactor);
+        const aim=shot.target;
+        const radius=Math.max(AIM.hitRadius,(aim.radius??0)*AIM.hullRadiusFactor);
         if(shot.warned&&q<1&&shot.start+shot.duration-t<=AIM.warningTime) warning(shot,endX,endZ,t);
         let hit=null, first=Infinity;
         if(enemy){
-          if(q>=1&&firingPlayer&&Math.hypot(player.x-endX,player.z-endZ)<=radius) hit=player;
+          if(q>=1&&firingPlayer&&aim.deadAt===null&&aim.life===shot.targetLife&&!inHarbor(aim)&&
+            Math.hypot(aim.x-endX,aim.z-endZ)<=radius) hit=aim;
+        } else if(escort){
+          if(q>=1&&aim.deadAt===null&&!aim.disabled&&aim.life===shot.targetLife&&
+            Math.hypot(aim.x-endX,aim.z-endZ)<=radius) hit=aim;
         } else for(const candidate of targets){
-          if(candidate===player||!accessible(candidate)||candidate.deadAt!==null) continue;
+          if(candidate===player||candidate.friendlyEscort||!accessible(candidate)||candidate.deadAt!==null) continue;
           const f=nearHull(candidate,shot.lastX,shot.lastZ,x,z);
           if(f===null||f>=first) continue;
           const height=THREE.MathUtils.lerp(shot.lastY,y,f)-waveHeight(candidate.x,candidate.z,t);
@@ -205,7 +217,8 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         const unarmored=shot.damage-(hit?.armor??0);
         const floor=shot.damage*C.armorFloor;
         const damage=Math.max(floor,unarmored)*(hit?.damageMultiplier??1);
-        if(hit&&hit.hit(damage,t)){
+        if(hit&&hit.hit(damage,t,escort)){
+          if(shot.ship===player&&previousHp>hit.hp) fx.damaged?.(hit,t);
           if(fx.feel?.()??true){
             vfx.emit('fire',x,y,z);
             vfx.emit('wood',x,y,z);
@@ -216,7 +229,7 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
           fx.sound("hit",Math.hypot(player.x-hit.x,player.z-hit.z));
           if(hit===player) fx.hurt(previousHp-hit.hp,fx.heavyShip?.(shot.ship));
           else vfx.shake(FX.shakeHit);
-          if(hit.deadAt!==null) fx.sunk(hit);
+          if(hit.deadAt!==null) fx.sunk(hit,escort);
         } else if(q>=1||hit) {
           fx.sound('splash',Math.hypot(player.x-x,player.z-z));
           fx.sound('water_miss',Math.hypot(player.x-x,player.z-z));

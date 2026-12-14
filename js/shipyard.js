@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { FLEET, PAINT, PLAYER, SHIP } from './config.js';
+import { FLEET, FLEET_ORDERS, escortSlots, PAINT, PLAYER, SHIP } from './config.js';
 import { paintStyle, playerStats, shipUnlocked } from './economy.js';
 import { shipHandling } from './ship.js';
 import { buildShip, disposeShip, update } from './shipModel.js';
 
-export function createShipyard(data,actions,close){
+export function createShipyard(data,actions,close,fleet){
   const get=id=>document.getElementById(id);
   const canvas=get('yard-preview'),details=get('yard-details'),ships=get('yard-ships');
+  const fleetPanel=get("yard-fleet");
   const tabs=[...get('yard-tabs').querySelectorAll('button')];
   const ids=Object.keys(FLEET);
   const types=Object.values(FLEET);
@@ -41,23 +42,66 @@ export function createShipyard(data,actions,close){
     const unlocked=shipUnlocked(data,spec), atYard=actions.atYard(), active=data.activeShip===selected;
     const fits=data.cargo.length+actions.pendingCargo.length<=stats.cargo;
     const affordable=data.gold>=spec.gold&&data.gems>=spec.gems;
+    const recovering=data.escortRecovery[selected]>data.stats.time;
     const price=spec.gold?`${money.format(spec.gold)} 金幣${spec.gems?` ＋ ${spec.gems} 寶石`:''}`:'初始船艦';
     const zone=spec.zone===2?'王冠深海':'骷髏海峽';
     const description=active?'':!unlocked&&!record?`解鎖${zone}・完成主線第 ${spec.quest} 項任務`:
-      !atYard?'請停靠造船廠':record&&!fits?'請先卸貨，再更換船艦':!record&&!affordable?'金幣或寶石不足':'';
+      !atYard?'請停靠造船廠':record&&recovering?'護衛艦正在港灣重整':record&&!fits?'請先卸貨，再更換船艦':!record&&!affordable?'金幣或寶石不足':'';
     details.innerHTML=`<strong>${spec.name}</strong><div class="yard-stats">${values.map(([label,value,max])=>
       `<div><span>${label}</span><span class="yard-meter"><i style="width:${Math.min(1,value/max)*100}%"></i></span><b>${value}</b></div>`).join('')}</div>
       <small>${record?'已擁有':price}${description?'・'+description:''}</small>
       <button class="primary-button" type="button" data-yard-action="${record?'switch':'buy'}"
-        ${active||!atYard||(record?!fits:!unlocked||!affordable)?'disabled':''}>${active?'使用中':record?'出航':'購買'}</button>`;
+        ${active||!atYard||(record?!fits||recovering:!unlocked||!affordable)?'disabled':''}>${active?'使用中':record?'出航':'購買'}</button>`;
   }
+
+  function refreshFleet(){
+    const slots=escortSlots(data);
+    if(!slots){
+      fleetPanel.innerHTML='<p>擁有兩艘船後開放第一個護衛艦席位。</p>';
+      return;
+    }
+    const atYard=actions.atYard();
+    const available=ids.filter(id=>id!==data.activeShip&&Object.hasOwn(data.fleet,id));
+    const price=FLEET_ORDERS.prices[data.fleetTech];
+    fleetPanel.innerHTML='<div class="fleet-formation" role="group" aria-label="隊形">'+
+      Object.entries({v:'雁形',line:'縱隊'}).map(([value,name])=>
+        '<button type="button" class="primary-button" data-formation="'+value+'" aria-pressed="'+(value===data.fleetFormation)+'">'+name+'</button>').join('')+
+      '</div><div class="fleet-slots">'+Array.from({length:slots},(_,slot)=>{
+        const assigned=data.escorts[slot];
+        const remaining=fleet.remaining(slot);
+        return '<label><span>護衛艦 '+(slot+1)+'</span><select data-slot="'+slot+'" '+(atYard?'':'disabled')+'>'+
+          '<option value="">未編入</option>'+available.filter(id=>id===assigned||!data.escorts.includes(id)).map(id=>
+            '<option value="'+id+'" '+(id===assigned?'selected':'')+'>'+FLEET[id].name+'</option>').join('')+
+          '</select>'+(remaining?'<small>港灣重整剩餘 '+remaining+' 秒</small>':'')+'</label>';
+      }).join('')+'</div><div class="fleet-tech"><strong>艦隊科技 Lv.'+data.fleetTech+'</strong>'+
+      (price?'<button type="button" class="primary-button" data-fleet-upgrade '+(!atYard||data.gold<price[0]||data.gems<price[1]?'disabled':'')+
+        '>升級・'+money.format(price[0])+' 金幣＋'+price[1]+' 寶石</button>':'<small>已達最高等級</small>')+
+      (atYard?'':'<small>停靠造船廠後可編入護衛艦及升級。</small>')+'</div>';
+  }
+
+  fleetPanel.addEventListener('change',event=>{
+    const control=event.target.closest('select[data-slot]');
+    if(!control) return;
+    fleet.assign(Number(control.dataset.slot),control.value);
+    refreshFleet();
+    fleetPanel.querySelector('[data-slot="'+control.dataset.slot+'"]')?.focus();
+  });
+  fleetPanel.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button) return;
+    if(button.dataset.formation) fleet.formation(button.dataset.formation);
+    else if(button.hasAttribute('data-fleet-upgrade')) fleet.upgrade();
+    refreshFleet();
+  });
 
   function show(next){
     tab=next;
     get('yard-equipment').hidden=tab!=='equipment';
-    get('yard-workshop').hidden=tab==='equipment';
+    get('yard-workshop').hidden=tab==='equipment'||tab==='fleet';
+    fleetPanel.hidden=tab!=='fleet';
     for(const button of tabs) button.setAttribute('aria-pressed',String(button.dataset.yardTab===tab));
-    if(tab!=='equipment') refresh();
+    if(tab==='fleet') refreshFleet();
+    else if(tab!=='equipment') refresh();
   }
 
   ships.innerHTML=ids.map(id=>`<button class="primary-button" type="button" data-ship="${id}" aria-pressed="false">${FLEET[id].name}</button>`).join('');
@@ -84,7 +128,7 @@ export function createShipyard(data,actions,close){
     activeName:()=>FLEET[data.activeShip].name,
     open(){selected=data.activeShip;show('equipment');},
     render(stamp){
-      if(tab==='equipment'||failed) return;
+      if(tab==='equipment'||tab==='fleet'||failed) return;
       const delta=Math.min(.05,(stamp-(lastStamp??stamp))/1000);
       lastStamp=stamp;
       const w=canvas.clientWidth,h=canvas.clientHeight;

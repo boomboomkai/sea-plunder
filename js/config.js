@@ -16,8 +16,20 @@ export const FLEET = {
   sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,gems:0,quest:0,zone:0},
   schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
   frigate:{name:'三桅巡防艦',tier:3,plan:'frigate',hp:165,cargo:34,speed:9.6,turn:1.82,guns:3,gold:1400,gems:3,quest:8,zone:1},
-  galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2}
+  galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2},
+  brig:{name:'重裝雙桅縱帆船',tier:2,plan:'schooner',hp:142,cargo:28,speed:10.4,turn:1.62,guns:2,gold:8200,gems:12,quest:15,zone:2}
 };
+export const FLEET_ORDERS = {
+  prices:[[1800,4],[4500,9],[9000,16]],
+  tick:.1, respawn:45, recoveryDistance:120, stuckTime:6, progressDistance:2,
+  spacing:12, arrival:8, hold:2.5, catchUpDistance:27, catchUpBoost:1.65,
+  clearance:.84, separation:9, separationForce:2.8, lookAhead:9, avoidance:2.6,
+  search:42, protectRange:24, targetMemory:8, flankRadius:17, flankAngle:.72, attackSpeed:.48,
+  harborRepair:.2, enemyGroups:[0,1,2], enemyEscorts:[2,3,4], spawnRings:6, spawnSamples:16
+};
+export const FLEET_TACTICS = ['surround','free','highest'];
+export const fleetTypes = Object.keys(FLEET);
+export const escortSlots = data=>Object.keys(data.fleet).length>=2?1+data.fleetTech:0;
 export const LEGACY_SHIPS = ['sloop','sloop','schooner','frigate','galleon'];
 const pirateColors = [
   ['烏木黑',0x282226],['深海藍',0x1c4868],['酒紅',0x822e44],['象牙白',0xede0bd],
@@ -105,7 +117,7 @@ export const GATES = {
 export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
-export const SAVE = { key:'seaPlunder.v1', version:4, interval:5 };
+export const SAVE = { key:'seaPlunder.v1', version:5, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
@@ -116,14 +128,14 @@ export const QUESTS = [
   ['撈取 5 個漂流物資','pickup',5,40,0],
   ['回港完成第一次卸貨','unload',30,60,0],
   ['在造船廠升級任意屬性 2 次','upgrade',2,90,0],
-  ['登船掠奪 3 艘商船','merchant',3,120,1],
+  ['擊沉或登船掠奪 3 艘商船','merchant',3,120,1],
   ['將貨艙提升至 Lv.4','cargo',4,180,2],
   ['解鎖骷髏海峽','gate',1,250,2],
   ['將火砲提升至 Lv.4','cannon',4,300,2],
-  ['登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
+  ['擊沉或登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
   ['在深水區擊殺 3 隻海怪','monster',3,700,3],
   ['單次卸貨賺取 600 金幣','batch',600,900,4],
-  ['解鎖王冠深海並登船掠奪 10 艘皇家戰艦','galleon',10,4000,8],
+  ['解鎖王冠深海並擊沉或登船掠奪 10 艘皇家戰艦','galleon',10,4000,8],
   ['在王冠深海討伐 5 隻海怪','monster:zone3',5,6000,10],
   ['購買重型戰列艦','ship:galleon',1,8000,10],
   ['累計獲得 60 顆寶石','gems',60,10000,0],
@@ -136,7 +148,7 @@ export const QUESTS = [
 ];
 export const ENDLESS = [
   ['討伐 3 隻海怪','monster',3,700,3],
-  ['登船掠奪 2 艘皇家戰艦','galleon',2,1600,7],
+  ['擊沉或登船掠奪 2 艘皇家戰艦','galleon',2,1600,7],
   ...QUESTS.filter(([,kind])=>kind.startsWith('event:'))
 ];
 export const MONSTERS = {
@@ -169,7 +181,7 @@ export const AUDIO = {
   melody:[62,66,69,69,71,69,66,64,62,57,62,64,66,69,74,73,71,69,66,64,62,64,62,57],
   bass:[38,43,45,38], lowpass:1650, distance:45,
   sampleMax:4, sampleGap:.045, sampleGain:{default:.8,cannon:.7,coin:.6,click:.5,cheer:.7},
-  optionalSamples:['sail_unfurl','sail_furl','anchor_drop','anchor_raise','rudder_creak','shell_whistle','water_miss','ship_buy','paint_apply','autopilot_on','autopilot_off','resume_target'],
+  optionalSamples:['sail_unfurl','sail_furl','anchor_drop','anchor_raise','rudder_creak','shell_whistle','water_miss','ship_buy','paint_apply','autopilot_on','autopilot_off','resume_target','fleet_order','escort_join','escort_lost'],
   sounds:{
     lightning:[[115,.42,.2,'sawtooth',.46],[980,.32,.34,'noise',.31]],
     enrage:[[74,.8,.22,'sawtooth',.7],[110,.55,.14,'triangle',.58,.19]],

@@ -108,6 +108,13 @@ export function createBoarding(scene,overlay,player,brains,economy,vfx,fx) {
   }
 
   return {
+    inside(){
+      if(player.deadAt!==null) return false;
+      for(const {ship} of brains){
+        if(ship.disabled&&ship.deadAt===null&&Math.hypot(player.x-ship.x,player.z-ship.z)<ship.radius+B.margin) return true;
+      }
+      return false;
+    },
     step(t,dt){
       let target=null,best=Infinity;
       for(const ai of brains){

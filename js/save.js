@@ -1,4 +1,4 @@
-import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, PAINT } from './config.js';
+import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
 
 export const validLevel=value=>Math.min(PLAYER.maxLevel,Math.max(1,Math.floor(Number(value)||1)));
@@ -19,8 +19,9 @@ export function cleanSave(raw={}) {
     PLAYER.tierLevels.filter(level=>oldTotal>=level).length;
   const legacyShip=LEGACY_SHIPS[oldTier];
   const fleet={};
-  for(const [id,spec] of Object.entries(FLEET)){
-    if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):spec.tier>FLEET[legacyShip].tier)) continue;
+  for(const id of fleetTypes){
+    const spec=FLEET[id];
+    if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):id==='brig'||spec.tier>FLEET[legacyShip].tier)) continue;
     const record=raw.fleet?.[id];
     fleet[id]={
       levels:cleanLevels(raw.fleet?record?.levels:id===legacyShip?oldLevels:null),
@@ -31,12 +32,28 @@ export function cleanSave(raw={}) {
     };
   }
   const activeShip=raw.fleet?(Object.hasOwn(fleet,raw.activeShip)?raw.activeShip:'sloop'):legacyShip;
+  const fleetTech=Math.min(FLEET_ORDERS.prices.length,int(raw.fleetTech));
+  const slots=escortSlots({fleet,fleetTech});
+  const assigned=new Set();
+  const escorts=Array.from({length:slots},(_,slot)=>{
+    const id=Array.isArray(raw.escorts)?raw.escorts[slot]:null;
+    if(typeof id!=='string'||id===activeShip||!Object.hasOwn(fleet,id)||assigned.has(id)) return null;
+    assigned.add(id);
+    return id;
+  });
+  const time=number(raw.stats?.time);
+  const escortRecovery=Object.fromEntries(fleetTypes.flatMap(id=>{
+    const ready=number(raw.escortRecovery?.[id]);
+    return Object.hasOwn(fleet,id)&&ready>time?[[id,Math.min(ready,time+FLEET_ORDERS.respawn)]]:[];
+  }));
   const levels=fleet[activeShip].levels;
   const limit=FLEET[activeShip].cargo+(levels[2]-1)*PLAYER.cargoStep;
   const quest={...raw.quest,index:int(raw.quest?.index),progress:int(raw.quest?.progress)};
   if(raw.quest?.legacy) quest.legacy=Array.from({length:QUESTS.length},(_,i)=>int(raw.quest.legacy[i]));
   return {
-    ...raw, version:SAVE.version, gold:int(raw.gold), gems:int(raw.gems), fleet, activeShip, levels,
+    ...raw, version:SAVE.version, gold:int(raw.gold), gems:int(raw.gems), fleet, activeShip, levels, fleetTech, escorts, escortRecovery,
+    fleetFormation:raw.fleetFormation==='line'?'line':'v',
+    fleetTactic:FLEET_TACTICS.includes(raw.fleetTactic)?raw.fleetTactic:'surround',
     cargo:Array.isArray(raw.cargo)?raw.cargo.slice(0,limit).map(int).filter(Boolean):[],
     unlocked:[raw.unlocked?.[0]===true,raw.unlocked?.[0]===true&&raw.unlocked?.[1]===true],
     quest,
@@ -45,7 +62,7 @@ export function cleanSave(raw={}) {
     bossDefeated:raw.bossDefeated===true, victorySeen:raw.victorySeen===true, tutorial:Math.min(TUTORIAL.done,int(raw.tutorial)),
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,
     upgradeHintElapsed:Math.min(UI.upgradeHintTime,number(raw.upgradeHintElapsed)),
-    stats:{...raw.stats,time:number(raw.stats?.time),...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
+    stats:{...raw.stats,time,...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
     achievements:Object.fromEntries(ACHIEVEMENTS.filter(({id})=>raw.achievements?.[id]===true).map(({id})=>[id,true])),
     daily:{
       day:days(raw.daily?.day),loginClaimed:days(raw.daily?.loginClaimed),
@@ -92,7 +109,7 @@ export function loadSave() {
   try {
     const raw=JSON.parse(localStorage.getItem(SAVE.key));
     if(raw?.version===SAVE.version) return cleanSave(raw);
-    if(raw?.version===2||raw?.version===3) return cleanSave(raw);
+    if(raw?.version===2||raw?.version===3||raw?.version===4) return cleanSave(raw);
     if(raw?.version===1) return migrateV1(raw);
   } catch { /* Storage can be disabled or the record can be corrupt. */ }
   return null;

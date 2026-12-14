@@ -136,18 +136,22 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     data.gold-=spec.gold;
     data.gems-=spec.gems;
     data.fleet[id]={levels:P.baseCosts.map(()=>1),paint:{}};
+    fx.fleetChanged?.();
     fx.sound('ship_buy');
     fx.event();
     return true;
   }
   function switchShip(id) {
-    if(!Object.hasOwn(data.fleet,id)||data.activeShip===id||!atYard()) return false;
+    if(!Object.hasOwn(data.fleet,id)||data.activeShip===id||!atYard()||data.escortRecovery[id]>data.stats.time) return false;
     if(cargo.length+deliveries.length>playerStats(data.fleet[id].levels,id).cargo) return false;
     const health=player.hp/player.stats.hp;
+    const slot=data.escorts.indexOf(id);
+    if(slot>=0) data.escorts[slot]=data.activeShip;
     data.activeShip=id;
     data.levels=data.fleet[id].levels;
     player.stats=playerStats(data.levels,id);
     player.hp=health*player.stats.hp;
+    fx.fleetChanged?.();
     player.broadsides.forEach(side=>{side.queue=null;});
     refreshShip();
     fx.event();
@@ -157,6 +161,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     if(!Object.hasOwn(data.fleet,id)||!Object.hasOwn(PAINT,zone)||!Number.isInteger(index)||!PAINT[zone].colors[index]) return false;
     data.fleet[id].paint[zone]=index;
     if(id===data.activeShip) refreshShip();
+    fx.fleetChanged?.();
     fx.sound('paint_apply');
     fx.save();
     return true;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
 import { totalLevel } from './economy.js';
+import { createFormationPilot,moveEscort } from './formation.js';
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { labelFor } from './enemies.js';
@@ -184,6 +185,10 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       boss.boss=true;
       fight.boss=boss;
       for(let i=0;i<s.escorts.count;i++) fight.adds.push(shipAt(polar(s,i*TAU/s.escorts.count+.4,E.formation),s.escorts,true,1,'護衛幽靈艦'));
+      for(const escort of fight.adds){
+        escort.formationEscort=true;
+        escort.formationPilot=createFormationPilot();
+      }
       Object.defineProperty(boss,'damageMultiplier',{get:()=>fight?.adds.some(alive)?s.shield:1});
       fight.bubble=mesh(boss.root,sphere,shield,0,1.5,0,boss.width*.95,6.1,boss.length*.67);
       fight.bubble.renderOrder=2;
@@ -322,7 +327,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       const side=Math.sin(toward-ship.heading)<0?-1:1;
       const heading=d>keep+band?toward:toward-side*(Math.PI/2-clamp((d-keep)/turnBand,-correction,correction));
       const away=distance(ship,s)>leash||Math.hypot(ship.x,ship.z)>WORLD.edge-ship.radius-edgeGap;
-      ship.move({heading:away?bearing(ship,s):heading,throttle:away||d>keep+band?1:throttle,align:true},dt);
+      if(key==='armada'&&ship.formationEscort&&fight.boss.deadAt===null&&d>keep+band&&!away){
+        moveEscort(ship,fight.boss,fight.adds.indexOf(ship),'v',null,false,ship.formationPilot,t,dt,circles,ships,()=>true);
+      } else ship.move({heading:away?bearing(ship,s):heading,throttle:away||d>keep+band?1:throttle,align:true},dt);
       if(key==='armada'&&t>=ship.nextFlame){
         ship.nextFlame=t+E.ghost.fireStep;
         vfx.emit('ghost',ship.x,1.3,ship.z);

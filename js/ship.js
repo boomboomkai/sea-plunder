@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SHIP as S, WORLD, ENEMIES, SAIL, HANDLING as H } from './config.js';
 import { buildShip,disposeShip,update,buildAnchor } from './shipModel.js';
+import { fleetClearance } from './formation.js';
 import { waveHeight } from './ocean.js';
 
 const { clamp }=THREE.MathUtils;
@@ -16,8 +17,8 @@ export function shipHandling(ship) {
   };
 }
 
-export function stepHandling(ship,input,dt) {
-  const {turn,radius,thrust}=shipHandling(ship);
+export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)) {
+  const {turn,radius,thrust}=handling;
   const speed=Math.hypot(ship.vx,ship.vz), top=ship.stats.speed;
   const anchored=input.anchored;
   const efficiency=H.minSteer+(1-H.minSteer)*clamp(speed/(top*H.speedSteer),0,1);
@@ -49,12 +50,15 @@ export function stepHandling(ship,input,dt) {
   ship.vz=forward*cos-lateral*sin;
   ship.x+=ship.vx*dt;
   ship.z+=ship.vz*dt;
-  return {yaw:(ship.heading-previousHeading)/dt,turn,speed,acceleration:(forward-previousForward)/dt};
+  result.yaw=(ship.heading-previousHeading)/dt;
+  result.turn=turn; result.speed=speed; result.acceleration=(forward-previousForward)/dt;
+  return result;
 }
 
 export class Ship {
   constructor(scene,{x,z,heading=0,tier=0,stats,style={},isPlayer=false}) {
     Object.assign(this,{scene,x,z,heading,style,stats,isPlayer});
+    this.motion={};
     this.root=new THREE.Group();
     scene.add(this.root);
     this.reset(x,z,heading);
@@ -64,6 +68,7 @@ export class Ship {
   reset(x,z,heading) {
     Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,lastDamageAt:-Infinity,regenerating:false,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
     this.life=(this.life??0)+1;
+    this.fleetTarget=null;
     this.sail??=SAIL.initial;
     this.sailVisual=SAIL.cloth[this.sail];
     this.anchorVisual=this.sail===SAIL.anchor?1:0;
@@ -85,7 +90,7 @@ export class Ship {
     this.radius=length*.39*(this.style.scale??1);
     this.model=buildShip({tier,...this.style,guns:this.stats.guns});
     const materials=new Map();
-    for(const child of this.model.children){
+    for(const child of this.style.sharedMaterials?[]:this.model.children){
       if(child===this.model.userData.lanternMesh) continue;
       const original=child.material;
       if(!materials.has(original)) materials.set(original,original.clone());
@@ -101,6 +106,8 @@ export class Ship {
         material.depthWrite=false;
       }
     }
+    this.handling=shipHandling(this);
+    this.handlingStats=this.stats;
     this.anchor=this.isPlayer?buildAnchor(this.model,length):null;
     this.model.scale.setScalar(this.style.scale??1);
     this.root.add(this.model);
@@ -119,10 +126,14 @@ export class Ship {
     if(this.deadAt!==null || this.disabled || dt<=0) return;
     if(!this.isPlayer){
       const speed=input.throttle*(input.align?Math.max(H.enemyAlignFloor,Math.cos(angleDifference(input.heading,this.heading))):1);
-      const sail=SAIL.speeds.findIndex(setting=>speed>=setting);
+      const sail=speed>=SAIL.speeds[0]?0:speed>=SAIL.speeds[1]?1:speed>=SAIL.speeds[2]?2:SAIL.anchor;
       this.setSail(sail);
     }
-    const {yaw,turn,speed,acceleration}=stepHandling(this,input,dt);
+    if(this.handlingStats!==this.stats){
+      this.handling=shipHandling(this);
+      this.handlingStats=this.stats;
+    }
+    const {yaw,turn,speed,acceleration}=stepHandling(this,input,dt,this.motion,this.handling);
     this.roll=THREE.MathUtils.lerp(this.roll,-yaw/turn*clamp(speed/this.stats.speed,0,1)*S.turnLean,ease(S.poseEase,dt));
     this.pitch=THREE.MathUtils.lerp(this.pitch,-clamp(acceleration/this.stats.speed,-1,1)*S.pitch,ease(S.poseEase,dt));
   }
@@ -157,17 +168,17 @@ export class Ship {
     return {x:this.x+cos*localX+sin*localZ,z:this.z-sin*localX+cos*localZ,y:this.root.position.y+S.pitch+this.width*.39,side};
   }
 
-  hit(damage,t) {
+  hit(damage,t,fromEscort=false) {
     if(this.deadAt!==null||this.disabled||damage<=0) return false;
-    const floor=this.isPlayer||this.eventShip?0:Math.floor(this.stats.hp*ENEMIES.cripple);
-    this.hp=Math.max(floor,this.hp-damage);
+    const floor=this.isPlayer||this.friendlyEscort||this.eventShip||fromEscort?0:Math.floor(this.stats.hp*ENEMIES.cripple);
+    this.hp=Math.max(Math.min(this.hp,floor),this.hp-damage);
     this.lastDamageAt=t;
     if(this.isPlayer) this.hitsTaken=(this.hitsTaken??0)+1;
     if(this.hp===0){
       this.deadAt=t;
       this.vx=this.vz=0;
     }
-    this.onHit?.(t);
+    this.onHit?.(t,fromEscort);
     return true;
   }
 }
@@ -203,7 +214,12 @@ export function resolveCollisions(ships,circles) {
       const ship=ships[i];
       if(ship.deadAt!==null) continue;
       for(const circle of circles) contact(ship,circle,ship.radius+circle.r,false);
-      for(let j=i+1;j<ships.length;j++) if(ships[j].deadAt===null) contact(ship,ships[j],ship.radius+ships[j].radius,true);
+      for(let j=i+1;j<ships.length;j++){
+        const other=ships[j];
+        if(other.deadAt!==null) continue;
+        const escort=ship.friendlyEscort||other.friendlyEscort||ship.formationEscort||other.formationEscort;
+        contact(ship,other,escort?fleetClearance(ship,other):ship.radius+other.radius,true);
+      }
       const d=Math.hypot(ship.x,ship.z), boundary=WORLD.edge-ship.radius;
       if(d>boundary){
         const nx=ship.x/d,nz=ship.z/d, outward=Math.max(0,ship.vx*nx+ship.vz*nz);
@@ -214,6 +230,10 @@ export function resolveCollisions(ships,circles) {
         ship.impact=Math.max(ship.impact,outward);
       }
     }
+  }
+  for(const ship of ships){
+    if(ship.deadAt!==null||(!ship.friendlyEscort&&!ship.formationEscort)) continue;
+    for(const circle of circles) contact(ship,circle,ship.radius+circle.r,false);
   }
   for(const ship of ships) if(ship.impact) ship.onCollide?.(ship.impact);
 }

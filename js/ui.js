@@ -3,6 +3,7 @@ import { playerStats, totalLevel, upgradeCost, canAffordUpgrade } from './econom
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
+import { FLEET_TACTICS } from './config.js';
 import { createShipyard } from './shipyard.js';
 
 const get=id=>document.getElementById(id);
@@ -93,7 +94,19 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   start.textContent=hadSave?'繼續航行':'開始航行';
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
-  const shipyard=createShipyard(data,actions.shipyard,close);
+  const shipyard=createShipyard(data,actions.shipyard,close,actions.fleet);
+  const orders=get('fleet-orders');
+  const tacticButtons=orders.querySelectorAll('[data-tactic]');
+  let shownTactic;
+  function fleetOrder(tactic){
+    if(mode==='play'&&!menu.open) actions.fleet.tactic(tactic);
+  }
+  for(const button of tacticButtons) button.addEventListener('click',()=>fleetOrder(button.dataset.tactic));
+  window.addEventListener('keydown',event=>{
+    if(event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+      event.target?.matches?.('input,select,textarea,[contenteditable]')) return;
+    fleetOrder(FLEET_TACTICS[(FLEET_TACTICS.indexOf(data.fleetTactic)+1)%FLEET_TACTICS.length]);
+  });
   function refreshUpgrade(){
     get('upgrade-total').textContent=`${shipyard.activeName()}・總等級 ${totalLevel(data.levels)}　・　金幣 ${coins.format(data.gold)}`;
     cards.forEach(({name,title,levels,stats,button},i)=>{
@@ -470,6 +483,11 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     yard(t){yardUntil=t+FLOW.introHint;},
     update(t,dt,camera,fps){
       if(mode!=='play') return;
+      orders.hidden=!data.escorts.some(Boolean);
+      if(shownTactic!==data.fleetTactic){
+        shownTactic=data.fleetTactic;
+        for(const button of tacticButtons) button.setAttribute('aria-pressed',String(button.dataset.tactic===shownTactic));
+      }
       message.hidden=t>=noticeUntil;
       pop.hidden=t>=popUntil;
       if(t>=achievementUntil){

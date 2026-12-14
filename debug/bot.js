@@ -40,7 +40,7 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     lastPos={x:p.x,z:p.z};
     if(stuck>60){note(`STUCK at ${p.x.toFixed(0)},${p.z.toFixed(0)} mode ${mode}`);stuck=0;}
     // Save enough for the next hull and to outfit it before leaving the yard.
-    const ids=Object.keys(FLEET),activeIndex=ids.indexOf(s.activeShip);
+    const ids=Object.keys(FLEET).filter(id=>id!=='brig'),activeIndex=ids.indexOf(s.activeShip);
     const nextId=ids[activeIndex+1],next=FLEET[nextId];
     const canFit=next&&p.cargo<=next.cargo;
     const kit=next?[3,4,2,2].reduce((sum,level,i)=>sum+
@@ -53,7 +53,17 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
         mode='yard';approach(p,YARD,PORT.radius-1);return;
       }
       if(!s.ownedShips.includes(nextId)&&g.buyShip(nextId)) note(`bought ${nextId}`);
-      if(g.switchShip(nextId)){note(`sailed ${nextId}`);return;}
+      if(g.switchShip(nextId)){
+        if(!s.escorts.some(Boolean)&&g.assignEscort(0,s.activeShip)) note('assigned escort');
+        note('sailed '+nextId);
+        return;
+      }
+    }
+    if(p.hp>0&&dist(p,YARD)<PORT.radius&&p.speed<PORT.speed&&s.ownedShips.length>=2){
+      const available=s.ownedShips.filter(id=>id!==s.activeShip&&!s.escorts.includes(id));
+      for(let slot=0;slot<=s.fleetTech&&available.length;slot++){
+        if(!s.escorts[slot]&&g.assignEscort(slot,available[0])){available.shift();note('assigned escort');}
+      }
     }
     const canBuy=p.levels.some((lv,i)=>lv<PLAYER.maxLevel&&s.gold>=upgradeCost(i,lv));
     if(s.quest.key==='upgrade'&&canBuy&&(dist(p,YARD)>PORT.radius-1||p.speed>=PORT.speed)){

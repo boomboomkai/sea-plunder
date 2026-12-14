@@ -120,7 +120,21 @@ function cloth(group,geometry,mat,x,y,z,width,height,flag,phase) {
   return mesh;
 }
 
-function staticBatches(group,parts) {
+const staticCache=new Map();
+function staticBatches(group,parts,key) {
+  const cached=staticCache.get(key);
+  if(cached){
+    cached.users++;
+    group.userData.staticBatch=cached;
+    for(const [geometry,mat] of cached.meshes) part(group,geometry,mat,0,0,0,1,1,1);
+    for(const {geometry} of parts.children){
+      if(geometry!==cube&&geometry!==mastGeo&&geometry!==barrel&&geometry!==rim) geometry.dispose();
+    }
+    return;
+  }
+  const batch={key,users:1,meshes:[]};
+  staticCache.set(key,batch);
+  group.userData.staticBatch=batch;
   const batches=new Map();
   for(const mesh of parts.children) {
     mesh.updateMatrix();
@@ -138,6 +152,7 @@ function staticBatches(group,parts) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(list,3));
     geo.computeVertexNormals();
+    batch.meshes.push([geo,mat]);
     part(group,geo,mat,0,0,0,1,1,1);
   }
 }
@@ -221,7 +236,7 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
   const flagZ=masts===1?length*.03:length*.31;
   part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
   cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(paint.trim??0x132b25,false,true):paint.trim===undefined?pennantMaterial():heraldry(paint.trim,true,false),.47,peak+.38,flagZ,.94,.53,true,0);
-  staticBatches(group,parts);
+  staticBatches(group,parts,JSON.stringify([tier,plan,guns,hullColor,upper,trim,paint.cannons,flag]));
   const lamp=new THREE.MeshStandardMaterial({color:S.gold,emissive:WEATHER.lanternColor,emissiveIntensity:0});
   const lantern=part(group,cube,lamp,0,.89,-length*.42,.22,.28,.22);
   group.userData.lanternMesh=lantern;
@@ -251,7 +266,12 @@ export function update(group,t,furl=1) {
 }
 
 export function disposeShip(group) {
-  for(const mesh of group.children) if(mesh!==group.userData.lanternMesh) mesh.geometry.dispose();
+  for(const {mesh} of group.userData.cloth) mesh.geometry.dispose();
+  const batch=group.userData.staticBatch;
+  if(--batch.users===0){
+    staticCache.delete(batch.key);
+    for(const [geometry] of batch.meshes) geometry.dispose();
+  }
   group.userData.lanternMesh?.material.dispose();
 }
 

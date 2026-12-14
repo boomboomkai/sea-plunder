@@ -83,6 +83,11 @@
     </header>
     <div class="location"><svg class="icon " aria-hidden="true"><use href="#sp-flag"/></svg><span id="location"></span><span class="sink-count" title="沉沒敵船"><svg class="icon " aria-hidden="true"><use href="#sp-skull"/></svg> <output id="sink-count" aria-label="沉沒敵船">0</output></span></div>
     <div class="quest-dock">
+      <div id="fleet-orders" role="group" aria-label="艦隊戰術" hidden>
+        <button type="button" data-tactic="surround" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#sp-emblem"/></svg>圍剿</button>
+        <button type="button" data-tactic="free" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-sail"/></svg>獨立戰鬥</button>
+        <button type="button" data-tactic="highest" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-skull"/></svg>集火血最多</button>
+      </div>
       <section id="quest" aria-label="目前任務">
         <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
         <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
@@ -252,8 +257,10 @@
           <button class="primary-button" type="button" data-yard-tab="equipment" aria-pressed="true">裝備</button>
           <button class="primary-button" type="button" data-yard-tab="ships" aria-pressed="false">船塢</button>
           <button class="primary-button" type="button" data-yard-tab="paint" aria-pressed="false">塗裝</button>
+          <button class="primary-button" type="button" data-yard-tab="fleet" aria-pressed="false">艦隊</button>
         </nav>
         <div id="yard-equipment"><div id="upgrade-total"></div><div id="upgrade-list"></div></div>
+        <div id="yard-fleet" hidden></div>
         <div id="yard-workshop" hidden>
           <div id="yard-ships" role="group" aria-label="船型"></div>
           <div class="yard-layout">
@@ -263,11 +270,11 @@
         </div>
       </div>
       <div id="help-content" class="menu-content" hidden>
-        <p><strong>操作</strong>　右側切換帆速。舵手模式可按住左右舵或橫拖海面，搖桿模式可拖曳指定船頭。鍵盤用 A／D 轉舵、W／S 調帆、1–4 選帆、空白鍵切換錨，R 自動返航。按 Esc 暫停或返回。</p>
+        <p><strong>操作</strong>　右側切換帆速。舵手模式可按住左右舵或橫拖海面，搖桿模式可拖曳指定船頭。鍵盤用 A／D 轉舵、W／S 調帆、1–4 選帆、空白鍵切換錨，R 自動返航、F 切換艦隊戰術。按 Esc 暫停或返回。</p>
         <p><strong>舷側自動開砲</strong>　讓左舷或右舷朝向射程內的目標，火砲就會自動開火。</p>
         <p><strong>登船</strong>　敵船癱瘓後，駛入金色圓圈並停留到登船完成，即可掠取貨物。</p>
         <p><strong>貨艙與卸貨</strong>　戰利品會存入貨艙。帶著貨物回港，在卸貨圈內減速，即可卸貨換取金幣。</p>
-        <p><strong>造船廠</strong>　各船獨立升級與塗裝。停靠造船廠即可購買或更換船艦。</p>
+        <p><strong>造船廠</strong>　各船獨立升級與塗裝。停靠造船廠即可購買或更換船艦。擁有第二艘船後，可在艦隊頁面編入護衛艦。</p>
         <p><strong>海域閘門</strong>　靠近閘門可查看解鎖費用，支付所需的金幣與寶石後即可前往下一片海域。</p>
         <p><strong>死亡懲罰</strong>　沉船後會在港灣重生，失去一半貨物。散落的貨物可駛回拾取。</p>
         <p><strong>港灣修復</strong>　駛入安全的港灣，船體耐久會自動恢復。</p>
