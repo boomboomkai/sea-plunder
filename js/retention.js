@@ -36,7 +36,7 @@ export function createRetention(data, actions){
         gold:Math.round(task.gold*scale),gems:task.gems,claimed:false};
     });
     const streak=data.daily.day===day-1?data.daily.streak%DAILY.login.length+1:1;
-    data.daily={...data.daily,day,streak,tasks,bonus:false};
+    data.daily={...data.daily,day,streak,tasks,bonus:false,loginDays:streak===1?[]:data.daily.loginDays};
     actions.save();
     return true;
   }
@@ -66,12 +66,13 @@ export function createRetention(data, actions){
       rollDay();
       data.stats[key]=stat(key)+amount;
     },
-    claim(id){
+    claim(id,source){
       rollDay();
       const available=marks();
       let reward;
       if(id==='login'&&available.login){
         data.daily.loginClaimed=data.daily.day;
+        data.daily.loginDays.push(streak());
         reward=DAILY.login[streak()-1];
       } else if(id==='bonus'&&available.bonus){
         data.daily.bonus=true;
@@ -82,7 +83,7 @@ export function createRetention(data, actions){
         task.claimed=true;
         reward=task;
       }
-      actions.reward(reward);
+      actions.reward(reward,source);
       actions.save();
       return true;
     },

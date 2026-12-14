@@ -10,6 +10,17 @@ const statKeys=['boarded','earned','sunk','monsters','pickup','unloadCrates','me
   'kraken','serpent','behemoth','dailyGold','flawless','bestWave'];
 const days=value=>Number.isSafeInteger(value)?value:-1;
 
+function loginHistory(daily,streak){
+  const valid=day=>Number.isInteger(day)&&day>=1&&day<=streak;
+  if(Array.isArray(daily?.loginDays)) return [...new Set(daily.loginDays.filter(valid))];
+  // Older saves prove only the most recent claim in the current cycle.
+  const claimed=days(daily?.loginClaimed),day=days(daily?.day);
+  if(claimed<0) return [];
+  if(claimed===day&&valid(streak)) return [streak];
+  if(claimed===day-1&&valid(streak-1)) return [streak-1];
+  return [];
+}
+
 const legacyLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>Math.min(20,Math.max(1,Math.floor(Number(levels?.[i])||1))));
 const statKeysBySlot=['hp','damage','cargo','speed'];
 
@@ -119,6 +130,7 @@ export function cleanSave(raw={}) {
     daily:{
       day:days(raw.daily?.day),loginClaimed:days(raw.daily?.loginClaimed),
       streak:Math.min(DAILY.login.length,int(raw.daily?.streak)),bonus:raw.daily?.bonus===true,
+      loginDays:loginHistory(raw.daily,Math.min(DAILY.login.length,int(raw.daily?.streak))),
       tasks:Array.isArray(raw.daily?.tasks)?DAILY.pool.flatMap(({id})=>{
         const task=raw.daily.tasks.find(entry=>entry?.id===id&&int(entry.goal)>0);
         return task?[{id,goal:int(task.goal),base:int(task.base),gold:int(task.gold),gems:int(task.gems),claimed:task.claimed===true}]:[];
@@ -128,6 +140,7 @@ export function cleanSave(raw={}) {
       ...raw.settings,
       controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,
       drawerOpen:typeof raw.settings?.drawerOpen==='boolean'?raw.settings.drawerOpen:SETTINGS.drawerOpen,
+      guideOpen:typeof raw.settings?.guideOpen==='boolean'?raw.settings.guideOpen:SETTINGS.guideOpen,
       quality:['auto','high','low'].includes(raw.settings?.quality)?raw.settings.quality:SETTINGS.quality,
       sensitivity:Math.max(SETTINGS.minSensitivity,Math.min(SETTINGS.maxSensitivity,number(raw.settings?.sensitivity,SETTINGS.sensitivity))),
       shake:typeof raw.settings?.shake==='boolean'?raw.settings.shake:SETTINGS.shake,
@@ -163,7 +176,7 @@ export function loadSave() {
   try {
     const raw=JSON.parse(localStorage.getItem(SAVE.key));
     if(raw?.version===SAVE.version) return cleanSave(raw);
-    if([2,3,4,5,6,7,8].includes(raw?.version)) return cleanSave(raw);
+    if([2,3,4,5,6,7,8,9].includes(raw?.version)) return cleanSave(raw);
     if(raw?.version===1) return migrateV1(raw);
   } catch { /* Storage can be disabled or the record can be corrupt. */ }
   return null;

@@ -83,16 +83,23 @@
     </header>
     <div class="location"><svg class="icon " aria-hidden="true"><use href="#sp-flag"/></svg><span id="location"></span><span class="sink-count" title="沉沒敵船"><svg class="icon " aria-hidden="true"><use href="#sp-skull"/></svg> <output id="sink-count" aria-label="沉沒敵船">0</output></span></div>
     <div class="quest-dock">
-      <div id="fleet-orders" role="group" aria-label="艦隊戰術" hidden>
-        <button type="button" data-tactic="surround" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#sp-emblem"/></svg>圍剿</button>
-        <button type="button" data-tactic="free" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-sail"/></svg>獨立戰鬥</button>
-        <button type="button" data-tactic="highest" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-skull"/></svg>集火血最多</button>
-        <button id="fleet-salvage" type="button" aria-pressed="true">自動收割</button>
+      <button id="guide-toggle" class="primary-button" type="button" aria-expanded="false"
+        aria-controls="quest-details hint pilot-return" aria-label="顯示任務與提示">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13a2 2 0 0 1 0 4h-2v12a2 2 0 0 1-2 2H4a2 2 0 0 1 0-4h2V3Z" fill="#ffdc92" stroke="#673a1b" stroke-width="1.3"/><path d="M6 17h11M9 8h5m-5 4h5" fill="none" stroke="#87522b" stroke-width="1.2"/></svg>
+        <i id="guide-dot" class="notification-dot" hidden></i>
+      </button>
+      <div id="quest-details" hidden>
+        <div id="fleet-orders" role="group" aria-label="艦隊戰術" hidden>
+          <button type="button" data-tactic="surround" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#sp-emblem"/></svg>圍剿</button>
+          <button type="button" data-tactic="free" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-sail"/></svg>獨立戰鬥</button>
+          <button type="button" data-tactic="highest" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#sp-skull"/></svg>集火血最多</button>
+          <button id="fleet-salvage" type="button" aria-pressed="true">自動收割</button>
+        </div>
+        <section id="quest" aria-label="目前任務">
+          <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
+          <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
+        </section>
       </div>
-      <section id="quest" aria-label="目前任務">
-        <div class="quest-body"><b id="quest-chapter"></b><strong id="quest-title"></strong><small id="quest-hint" hidden></small><div class="quest-meter"><div class="track"><span id="quest-fill"></span></div><b id="quest-count"></b></div></div>
-        <span id="quest-chest" class="chest-icon" role="img" aria-label="任務獎勵"></span>
-      </section>
     </div>
     <div class="vital">
       <div class="hp" role="progressbar" aria-label="船體耐久"><span id="hp-fill"></span><b id="hp-value"></b><strong id="hp-critical" role="status" hidden>重創・請回港修理</strong></div>
@@ -176,10 +183,6 @@
     </div>
     <div id="tutorial-hand" aria-hidden="true" hidden><svg viewBox="0 0 40 46"><path d="M12 35 5 26c-2-4 1-6 4-4l5 5V7a4 4 0 0 1 8 0v13c2-3 6-2 7 1 3-2 7 0 7 4v7c0 5-4 8-5 11H17c-1-3-3-6-5-8Z"/></svg></div>
     <div id="tutorial-pop" role="status" hidden>步驟完成！</div>
-    <aside id="daily-panel" class="retention-panel" aria-labelledby="daily-title" hidden>
-      <div class="panel-head"><h2 id="daily-title">每日獎勵</h2><button id="daily-close" class="close-button" type="button" aria-label="關閉每日獎勵"></button></div>
-      <div id="daily-list"></div>
-    </aside>
     <button id="minimap" type="button" aria-label="海圖" aria-pressed="false"><canvas aria-hidden="true"></canvas></button>
     <div id="context-hud">
       <aside id="endless-card" class="port-card" hidden>
@@ -195,7 +198,7 @@
         <button id="yard-upgrade" class="primary-button" type="button">查看升級</button>
       </aside>
       <div id="pilot-controls">
-        <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
+        <button id="pilot-return" class="primary-button" type="button" aria-keyshortcuts="R" hidden>返航</button>
         <div id="pilot-badge" hidden><span role="status">自動返航中</span><button class="primary-button" id="pilot-cancel" type="button" aria-label="取消自動航行">×</button></div>
         <button id="pilot-resume" class="primary-button" type="button" hidden>返回先前目標</button>
       </div>
@@ -208,6 +211,7 @@
         <button id="upgrade-open" class="primary-button" type="button">升級</button>
         <button id="chart-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false" aria-keyshortcuts="M">航海圖</button>
         <button id="quest-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false">任務</button>
+        <button id="drawer-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
       </nav>
     </div>
   </div>
@@ -224,6 +228,16 @@
     </div>
   </section>
   </div>
+  <section id="daily-panel" class="retention-panel" role="dialog" aria-modal="true" aria-label="每日獎勵與任務" hidden>
+    <header class="daily-header">
+      <div id="daily-tabs" role="tablist" aria-label="每日獎勵與任務">
+        <button id="daily-login-tab" type="button" role="tab" aria-selected="true" aria-controls="daily-list">登入獎勵</button>
+        <button id="daily-tasks-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-list" tabindex="-1">每日任務</button>
+      </div>
+      <button id="daily-close" class="close-button" type="button" aria-label="關閉每日畫面"><span aria-hidden="true">✕</span></button>
+    </header>
+    <div id="daily-list" role="tabpanel" aria-labelledby="daily-login-tab" tabindex="0"></div>
+  </section>
   <div id="menu-backdrop" aria-hidden="true"></div>
   <dialog id="menu" class="panel" aria-modal="true" aria-labelledby="menu-title">
     <div class="panel-sheet">

@@ -125,7 +125,7 @@ export const GATES = {
 export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
-export const SAVE = { key:'seaPlunder.v1', version:9, interval:5 };
+export const SAVE = { key:'seaPlunder.v1', version:10, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
@@ -239,7 +239,7 @@ export const EVENTS = {
 };
 export const EVENT_KEYS = ['maelstrom','armada','sovereign'];
 
-export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
+export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
 export const TUTORIAL_GUIDE = {
   pulse:3.5, ring:2.6, height:5, edgeInset:.68, completeTime:1.1,
   sailHints:{wheel:'左下調帆、旋轉右下舵輪',joystick:'左下調帆、拖曳海面轉向'},

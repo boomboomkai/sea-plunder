@@ -78,11 +78,39 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(data.settings.drawerOpen&&!drawer.contains(event.target)) setDrawer(false);
   },true);
   const questLog=get('quest-log-content');
+  const guideToggle=get('guide-toggle'),guideDot=get('guide-dot'),questDetails=get('quest-details');
+  const returnButton=get('pilot-return'),drawerReturn=get('drawer-return');
+  const guideLabel=()=>guideToggle.setAttribute('aria-label',data.settings.guideOpen?'收合任務與提示':
+    guideDot.hidden?'顯示任務與提示':'顯示任務與提示，有新通知');
+  function notifyGuide(){
+    if(data.settings.guideOpen||!guideDot.hidden) return;
+    guideDot.hidden=false;
+    guideLabel();
+  }
+  function setGuide(open){
+    data.settings.guideOpen=open;
+    questDetails.hidden=returnButton.hidden=!open;
+    if(!open){
+      hint.hidden=true;
+      get('tutorial-hand').hidden=true;
+    }
+    if(open) guideDot.hidden=true;
+    guideToggle.setAttribute('aria-expanded',String(open));
+    guideLabel();
+  }
   const overlay=get('full-callout'),message=get('message'),hint=get('hint');
+  setGuide(data.settings.guideOpen);
+  guideToggle.addEventListener('click',()=>{
+    setGuide(!data.settings.guideOpen);
+    hudTime=0;
+    actions.save();
+  });
   const upgradeButton=get('upgrade-open'),goldWallet=get('gold-wallet');
   const gemWallet=get('gem-wallet');
   const {retention,endless}=actions;
   const dailyPanel=get('daily-panel'),dailyButton=get('daily-open'),dailyList=get('daily-list');
+  const dailyClose=get('daily-close'),dailyTabs=[get('daily-login-tab'),get('daily-tasks-tab')];
+  let dailyTab=0;
   const endlessCard=get('endless-card'),endlessStatus=get('endless-status'),endlessAction=get('endless-action');
   const achievementToast=get('achievement-toast'),pop=get('tutorial-pop');
   const achievements=[];
@@ -112,7 +140,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
   let shownGold=data.gold,shownGems=-1,shownHp=-1,shownCargo=-1,shownHpMax=-1,shownCargoMax=-1;
   let mode='title',noticeUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
-  let focusBefore=null;
+  let focusBefore=null,lastQuestHint='',lastCoach='';
+  let noticedQuest=quests.snapshot();
   start.textContent=hadSave?'繼續航行':'開始航行';
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
@@ -130,7 +159,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   let shownSalvage;
   for(const button of tacticButtons) button.addEventListener('click',()=>fleetOrder(button.dataset.tactic));
   window.addEventListener('keydown',event=>{
-    if(event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+    if(!dailyPanel.hidden||event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
       event.target?.matches?.('input,select,textarea,[contenteditable]')) return;
     fleetOrder(FLEET_TACTICS[(FLEET_TACTICS.indexOf(data.fleetTactic)+1)%FLEET_TACTICS.length]);
   });
@@ -177,17 +206,19 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(dailyButton.getAttribute('aria-label')!==label) dailyButton.setAttribute('aria-label',label);
     if(dailyPanel.hidden) return;
     const streak=retention.streak();
-    const signature=JSON.stringify([data.daily.day,streak,login,bonus,data.daily.bonus,
+    const signature=JSON.stringify([dailyTab,data.daily.day,streak,login,bonus,data.daily.bonus,
       data.daily.tasks.map(task=>[task.id,task.claimed,retention.taskProgress(task)])]);
     if(dailySignature===signature) return;
     dailySignature=signature;
     const focusId=document.activeElement?.dataset.claim;
-    dailyList.innerHTML=`<h3 class="retention-heading">七日登入獎勵</h3>
-      <div class="login-grid">${DAILY.login.map((reward,i)=>{
-        const day=i+1,claimed=!login&&day===streak,visited=day<streak;
-        return `<span class="${claimed||visited?'claimed':day===streak?'today':''}"><b>第 ${day} 天</b>${rewards(reward)}<small>${claimed?'已領取':visited?'已登入':day===streak?'今日':''}</small></span>`;
-      }).join('')}</div>${claimButton('login',login?'領取登入獎勵':'今日已領取',login)}
-      <h3 class="retention-heading">每日任務</h3>
+    dailyList.innerHTML=dailyTab===0?`<div class="login-grid">${DAILY.login.map((reward,i)=>{
+      const day=i+1,claimed=data.daily.loginDays.includes(day),claimable=day===streak&&login;
+      const status=claimed?'✓ 已領取':claimable?'點一下領取':day<streak?'已過期':'🔒 未解鎖';
+      const details=`<b>第 ${day} 天</b><span>${rewards(reward)}</span><small>${status}</small>`;
+      return claimable?
+        `<button class="today" type="button" data-claim="login">${details}</button>`:
+        `<div class="${claimed?'claimed':'locked'}">${details}</div>`;
+    }).join('')}</div>`:`
       ${data.daily.tasks.map(task=>{
         const {title}=DAILY.pool.find(item=>item.id===task.id);
         const value=retention.taskProgress(task);
@@ -200,17 +231,21 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       ${claimButton('bonus',data.daily.bonus?'已領取':'領取',bonus)}</div>`;
     if(focusId){
       const button=Array.from(dailyList.querySelectorAll('button')).find(el=>el.dataset.claim===focusId&&!el.disabled);
-      (button??get('daily-close')).focus({preventScroll:true});
+      (button??dailyTabs[dailyTab]).focus({preventScroll:true});
     }
   }
   function showDaily(open){
-    if(open){setDrawer(false);retention.rollDay();}
-    const restoreFocus=dailyPanel.contains(document.activeElement);
+    if(open){
+      setDrawer(false);
+      retention.rollDay();
+    }
     dailyPanel.hidden=!open;
+    content.inert=open;
     dailyButton.setAttribute('aria-expanded',String(open));
+    if(mode==='play') actions.enabled(!open);
     refreshDaily();
-    if(open) get('daily-close').focus();
-    else if(restoreFocus) drawerTab.focus({preventScroll:true});
+    if(open) dailyClose.focus();
+    else if(mode==='play') drawerTab.focus({preventScroll:true});
   }
   function settings(){
     const s=data.settings;
@@ -338,15 +373,18 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get('victory-stats').innerHTML=`<dt>航行時間</dt><dd>${minutes} 分 ${seconds} 秒</dd><dt>登船艘數</dt><dd>${coins.format(boarded)}</dd><dt>沉沒敵船</dt><dd>${coins.format(sunk)}</dd><dt>累計獲得金幣</dt><dd>${coins.format(earned)}</dd>`;
     open('victory');
   }
-  function reward({gold:rewardGold,gems:rewardGems}){
+  function reward({gold:rewardGold,gems:rewardGems},source){
     if(reduceMotion.matches) return;
-    chestBounce?.cancel();
-    chest.classList.remove('chest-burst');
-    void chest.offsetWidth;
-    chest.classList.add('chest-burst');
-    chestBounce=chest.animate([{scale:1},{scale:1.45,rotate:'-12deg'},{scale:1}],{duration:FLOW.rewardFlight*1000});
     const chestRect=chest.getBoundingClientRect();
-    const from=chestRect.width?chestRect:get('event-name').getBoundingClientRect();
+    if(!source&&chestRect.width){
+      chestBounce?.cancel();
+      chest.classList.remove('chest-burst');
+      void chest.offsetWidth;
+      chest.classList.add('chest-burst');
+      chestBounce=chest.animate([{scale:1},{scale:1.45,rotate:'-12deg'},{scale:1}],{duration:FLOW.rewardFlight*1000});
+    }
+    const eventRect=get('event-name').getBoundingClientRect();
+    const from=source??(chestRect.width?chestRect:eventRect.width?eventRect:guideToggle.getBoundingClientRect());
     if(!from.width) return;
     const origin=toGamePoint(from.left+from.width/2,from.top+from.height/2);
     for(const [amount,id,asset] of [[rewardGold,'gold-wallet','icon_coins'],[rewardGems,'gem-wallet','icon_gem']]){
@@ -359,7 +397,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       token.alt='';
       token.style.left=`${origin.x}px`;
       token.style.top=`${origin.y}px`;
-      content.append(token);
+      (source?dailyPanel:content).append(token);
       const x=target.x-origin.x,y=target.y-origin.y;
       token.animate([
         {transform:'translate(-50%,-50%) scale(1.25)'},
@@ -408,10 +446,50 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('achievements-back').addEventListener('click',back);
   get('tutorial-skip').addEventListener('click',()=>{actions.skipTutorial();get('tutorial-skip').hidden=true;});
   dailyButton.addEventListener('click',()=>showDaily(dailyPanel.hidden));
-  get('daily-close').addEventListener('click',()=>showDaily(false));
+  dailyClose.addEventListener('click',()=>showDaily(false));
+  function selectDailyTab(index){
+    dailyTab=index;
+    dailyTabs.forEach((tab,i)=>{
+      tab.setAttribute('aria-selected',String(i===index));
+      tab.tabIndex=i===index?0:-1;
+    });
+    dailyList.setAttribute('aria-labelledby',dailyTabs[index].id);
+    dailyList.scrollTop=0;
+    refreshDaily();
+  }
+  dailyTabs.forEach((tab,index)=>{
+    tab.addEventListener('click',()=>selectDailyTab(index));
+    tab.addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const next=event.key==='Home'?0:event.key==='End'?1:1-index;
+      selectDailyTab(next);
+      dailyTabs[next].focus();
+    });
+  });
+  dailyPanel.addEventListener('keydown',event=>{
+    if(event.key!=='Tab') return;
+    const stops=Array.from(dailyPanel.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), [role="tabpanel"]'));
+    const first=stops[0],last=stops.at(-1);
+    if(event.shiftKey&&document.activeElement===first){
+      event.preventDefault();
+      last.focus();
+    } else if(!event.shiftKey&&document.activeElement===last){
+      event.preventDefault();
+      first.focus();
+    }
+  });
   dailyList.addEventListener('click',event=>{
-    const id=event.target.closest('button')?.dataset.claim;
-    if(id&&retention.claim(id)) refreshDaily();
+    const button=event.target.closest('button[data-claim]');
+    if(!button) return;
+    if(retention.rollDay()){
+      refreshDaily();
+      return;
+    }
+    if(retention.claim(button.dataset.claim,button.getBoundingClientRect())){
+      refreshDaily();
+      if(!button.isConnected&&!dailyPanel.contains(document.activeElement)) dailyTabs[dailyTab].focus();
+    }
   });
   endlessAction.addEventListener('click',()=>endless.active?actions.leaveEndless():actions.startEndless());
   get('quality').addEventListener('change',event=>soundSettings('quality',event.target.value));
@@ -479,23 +557,25 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   window.addEventListener('keydown',event=>{
     if(event.repeat) return;
     if(event.code==='Escape') escape();
-    if(event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
+    if(dailyPanel.hidden&&event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
   });
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
   const pilotBadge=get('pilot-badge'),pilotStatus=pilotBadge.firstElementChild;
-  const resumeButton=get('pilot-resume'),returnButton=get('pilot-return');
+  const resumeButton=get('pilot-resume');
+  drawerReturn.addEventListener('click',()=>{actions.returnToPort();setDrawer(false);});
   returnButton.addEventListener('click',actions.returnToPort);
   get('pilot-cancel').addEventListener('click',actions.stopAutopilot);
   resumeButton.addEventListener('click',actions.resumeTarget);
   window.addEventListener('keydown',event=>{
-    if(mode!=='play'||event.code!=='KeyR'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+    if(mode!=='play'||!dailyPanel.hidden||event.code!=='KeyR'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
       event.target.matches?.('input,select,textarea,[contenteditable]')) return;
     event.preventDefault();
     actions.returnToPort();
   });
 
   return {
-    skipTitle,victory,reward,toast,
+    skipTitle,victory,reward,toast,notifyGuide,
+    updateDaily(){if(retention.rollDay()) refreshDaily();},
     sailed(){dragged=true;},
     tutorialPop(t){
       popUntil=t+TUTORIAL_GUIDE.completeTime;
@@ -547,7 +627,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       const pilotText=pilotMode==='resume'?'正在返回先前目標':'自動返航中';
       if(!pilotBadge.hidden&&pilotStatus.textContent!==pilotText) pilotStatus.textContent=pilotText;
       resumeButton.hidden=!actions.canResume()||endless.active;
-      returnButton.disabled=endless.active||player.deadAt!==null;
+      drawerReturn.disabled=returnButton.disabled=endless.active||player.deadAt!==null;
       overlay.hidden=data.cargo.length<player.stats.cargo||player.deadAt!==null;
       if(!overlay.hidden) projected(overlay,camera,player.x,player.root.position.y+player.model.userData.height+.6,player.z);
       if(t<hudTime) return;
@@ -605,6 +685,10 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       if(location.textContent!==zoneNames[zone]) location.textContent=zoneNames[zone];
       const quest=quests.snapshot();
       const questHint=get('quest-hint');
+      if(quest.index!==noticedQuest.index||quest.progress>noticedQuest.progress||
+        (quest.hint&&quest.hint!==lastQuestHint)) notifyGuide();
+      noticedQuest=quest;
+      lastQuestHint=quest.hint;
       questHint.hidden=!quest.hint;
       if(questHint.textContent!==quest.hint) questHint.textContent=quest.hint;
       if(quest.index!==lastQuest||quest.progress!==shownProgress){
@@ -633,7 +717,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
         get('gate-unlock').disabled=data.gold<price||data.gems<jewels;
       }
       yardCard.hidden=t>=yardUntil||gate||Math.hypot(player.x-PORT.yard[0],player.z-PORT.yard[1])>PORT.radius;
-      hint.hidden=data.tutorial>=tutorial.length||menu.open||player.deadAt!==null||endless.active;
+      hint.hidden=!data.settings.guideOpen||data.tutorial>=tutorial.length||menu.open||player.deadAt!==null||endless.active;
       const hand=get('tutorial-hand');
       hand.hidden=hint.hidden||data.tutorial!==TUTORIAL.sail||dragged;
       hand.toggleAttribute('data-wheel',data.settings.controlMode==='wheel');
@@ -643,6 +727,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       drawerTab.classList.toggle('tutorial-target',showUpgrade&&!data.settings.drawerOpen);
       const coach=data.tutorial===TUTORIAL.sail?
         `${TUTORIAL_GUIDE.sailHints[data.settings.controlMode]}，${tutorial[TUTORIAL.sail]}`:upgrading&&!affordable?TUTORIAL_GUIDE.earnUpgrade:tutorial[data.tutorial]??'';
+      if(coach&&coach!==lastCoach) notifyGuide();
+      lastCoach=coach;
       if(hint.lastElementChild.textContent!==coach) hint.lastElementChild.textContent=coach;
       if(!get('fps').hidden) get('fps').textContent=`${Math.round(fps)} 影格／秒`;
     }

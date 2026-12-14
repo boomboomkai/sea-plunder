@@ -219,7 +219,8 @@ function countSunk(type){
 const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,fx);
 const quests=createQuests(data,reward=>{
   economy.credit(reward.gold,reward.gems,false);
-  if(reward.chapter) ui.toast(reward.chapter+'・完成',now,true);
+  ui.toast((reward.chapter??reward.title)+'・完成',now,Boolean(reward.chapter));
+  ui.notifyGuide();
   if(reward.victory) victoryAt=now+PORT.victoryDelay;
   ui.reward(reward);
   audio.play('quest');
@@ -268,9 +269,10 @@ const retention=createRetention(data,{
     ui.achievement(item,now);
     audio.play('quest');
   },
-  reward(reward){
+  reward(reward,source){
     economy.credit(reward.gold,reward.gems,true,false);
-    ui.reward(reward);
+    ui.reward(reward,source);
+    audio.play('quest');
     retention.check();
   }
 });
@@ -574,6 +576,7 @@ function frame(stamp){
       }
     }
   }
+  if(!dailyPanel.hidden) ui.updateDaily();
   if(!active&&ui.mode!=='title') return;
   let dt=0;
   if(!feel()) zoomLeft=boardingSlow=sinkLeft=stopUntil=hurtLeft=0;
