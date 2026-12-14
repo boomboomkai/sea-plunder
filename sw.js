@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v18';
+const CACHE = 'sea-plunder-v19';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
@@ -20,6 +20,10 @@ const PRECACHE = [
   'assets/icon-192.png',
   'assets/icon-512.png',
   'assets/icons/icon_anchor.webp',
+  'assets/icons/sail_full.webp',
+  'assets/icons/sail_half.webp',
+  'assets/icons/sail_quarter.webp',
+  'assets/icons/sail_anchor.webp',
   'assets/icons/icon_cannon.webp',
   'assets/icons/icon_cargo.webp',
   'assets/icons/icon_flag.webp',

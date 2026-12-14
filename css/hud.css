@@ -1596,3 +1596,5 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 #context-hud > .port-card button { min-width: calc(84px * var(--ui-scale)); min-height: calc(38px * var(--ui-scale)); white-space: nowrap; }
 
 body:has(#studio-splash) { background: #0e0b10; }
+
+#sail-control .sail-icon { width: 36px; height: 36px; margin-block: -4px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 1px #2d190b90); }
