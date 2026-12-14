@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ENEMIES as E, TAU, WORLD, VIEW, SHIP, BOARD, GATES } from './config.js';
+import { ENEMIES as E, TAU, WORLD, VIEW, SHIP, BOARD, GATES, HANDLING as H } from './config.js';
 import { inHarbor } from "./economy.js";
-import { Ship,angleDifference } from './ship.js';
+import { Ship,angleDifference,shipHandling } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 
@@ -83,12 +83,13 @@ function chooseWaypoint(ship,ai,circles) {
 
 function avoid(ship,heading,circles) {
   let x=Math.sin(heading),z=Math.cos(heading);
+  const reach=Math.max(E.avoidance,shipHandling(ship).radius*H.enemyAvoidanceSize);
   for(const c of circles){
     const dx=ship.x-c.x,dz=ship.z-c.z,d=Math.hypot(dx,dz),gap=d-c.r-ship.radius;
-    if(gap>E.avoidance||d===0) continue;
+    if(gap>reach||d===0) continue;
     const nx=dx/d,nz=dz/d;
     if(x*nx+z*nz>=0) continue;
-    const force=(1-Math.max(0,gap)/E.avoidance)*E.avoidanceStrength;
+    const force=(1-Math.max(0,gap)/reach)*E.avoidanceStrength;
     const side=x*nz-z*nx>0?1:-1;
     x+=(nx+nz*side)*force;
     z+=(nz-nx*side)*force;
@@ -119,6 +120,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
     };
     if(wave){stats.hp=Math.round(stats.hp*wave.hp);stats.damage=Math.round(stats.damage*wave.damage);}
     const ship=new Ship(scene,{...home,heading:Math.random()*TAU,tier:spec.tier,stats,style:boss?{...spec,...GATES.boss}:spec});
+    ship.boss=boss;
     if(wave) Object.assign(ship,{debug:true,eventShip:true,endless:true,endlessType:type});
     ship.zoneIndex=E.zones.indexOf(zone);
     const ai={ship,zone,spec,home,loot,level,type,aggro:false,flame:0,nextWaypoint:0,side:1};

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { WEATHER, SHIP as S } from './config.js';
+import { WEATHER, SAIL, SHIP as S } from './config.js';
 
 const materials=new Map();
-function material(color,double=false) {
-  const key=`${color}/${double}`;
+function material(color,double=false,metalness=0) {
+  const key=`${color}/${double}/${metalness}`;
   if(!materials.has(key)) materials.set(key,new THREE.MeshStandardMaterial({
-    color,flatShading:true,side:double?THREE.DoubleSide:THREE.FrontSide
+    color,metalness,flatShading:true,side:double?THREE.DoubleSide:THREE.FrontSide
   }));
   return materials.get(key);
 }
@@ -116,7 +116,8 @@ function heraldry(color,emblem,flag){
 function cloth(group,geometry,mat,x,y,z,width,height,flag,phase) {
   const mesh=part(group,geometry,mat,x,y,z,width,height,1);
   mesh.frustumCulled=false;
-  group.userData.cloth.push({mesh,flag,phase,base:geometry.attributes.position.array.slice()});
+  group.userData.cloth.push({mesh,flag,phase,y,height,base:geometry.attributes.position.array.slice()});
+  return mesh;
 }
 
 function staticBatches(group,parts) {
@@ -146,18 +147,23 @@ export function gunPosition(length,width,guns,index,side) {
   return [side*width*.65,z];
 }
 
-export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,trim,guns,flag=false}) {
+export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,trim,guns,flag=false,plan,paint={}}) {
   const [length,width,masts,ports]=S.tiers[tier];
   guns??=ports;
   trim??=tier>=S.tiers.length-2?S.gold:S.trim;
   const flagship=tier===S.tiers.length-1;
-  const sail=sailColor??(flagship?S.flagshipSail:tier>=S.tiers.length-2?S.red:S.canvas);
-  const accent=flagship?S.flagshipAccent:sailAccent;
+  const sail=paint.sail??sailColor??(flagship?S.flagshipSail:tier>=S.tiers.length-2?S.red:S.canvas);
+  const variant=(color,factor)=>color===undefined?undefined:new THREE.Color(color).multiplyScalar(factor).getHex();
+  const accent=variant(paint.sail,.66)??(flagship?S.flagshipAccent:sailAccent);
+  const upper=variant(paint.hull,1.35)??S.upper;
+  hullColor=paint.hull??hullColor;
+  trim=paint.trim??trim;
+  const cannonMaterial=material(paint.cannons??S.iron,false,paint.cannons===undefined?0:.45);
   const group=new THREE.Group(), parts=new THREE.Group();
   group.userData.cloth=[];
   const outline=hullOutline(length,width);
   hullBand(parts,outline,hullColor,-.66,.12,.68,.94);
-  hullBand(parts,outline,S.upper,.12,.55,.94,1);
+  hullBand(parts,outline,upper,.12,.55,.94,1);
   hullBand(parts,outline,trim,.04,.13,.95,.97);
   hullBand(parts,outline,S.deck,.49,.58,.96,.98,true);
   hullBand(parts,outline,trim,.52,.64,1,1.015);
@@ -173,11 +179,11 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
     for(let i=0;i<guns;i++){
       const [x,z]=gunPosition(length,width,guns,i,side);
       box(parts,trim,x*.67,.46,z,.17,.36,.35);
-      part(parts,barrel,material(S.iron),x*.82,.78,z,1,width*.36,1).rotation.z=-side*Math.PI/2;
-      part(parts,rim,material(S.iron),x,.78,z,1,.10,1).rotation.z=Math.PI/2;
+      part(parts,barrel,cannonMaterial,x*.82,.78,z,1,width*.36,1).rotation.z=-side*Math.PI/2;
+      part(parts,rim,cannonMaterial,x,.78,z,1,.10,1).rotation.z=Math.PI/2;
     }
   }
-  box(parts,S.upper,0,.74,-length*.31,width*.64,.31,length*.24);
+  box(parts,upper,0,.74,-length*.31,width*.64,.31,length*.24);
   box(parts,trim,0,.93,-length*.32,width*.69,.09,length*.27);
   box(parts,S.deck,0,.66,length*.18,width*.34,.13,length*.18);
   box(parts,trim,0,.8,length*.57,.15,.15,length*.32).rotation.x=-.19;
@@ -186,6 +192,22 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
     const z=masts===1?length*.03:length*(.31-i*.31);
     const h=width*(i===0?1.65:1.46);
     part(parts,mastGeo,material(trim),0,h*.53+.53,z,1,h,1);
+    if(plan==='sloop'||plan==='schooner'||(plan==='frigate'&&i===2)){
+      const span=Math.min(length*.39,width*1.25), centre=z-span*.42;
+      box(parts,trim,0,h*.43+.53,centre,.085,.085,span);
+      box(parts,trim,0,h*.89+.53,z-span*.22,.085,.085,span*.59).rotation.x=-.27;
+      const sailMesh=cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),material(i===1?accent:sail,true),
+        0,h*.65+.53,centre,span,h*.47,false,i);
+      sailMesh.rotation.y=Math.PI/2;
+      const pos=sailMesh.geometry.attributes.position;
+      for(let v=0;v<pos.count;v++){
+        const x=pos.getX(v)*(1-.38*(pos.getY(v)+.5))-.12*(pos.getY(v)+.5);
+        pos.setX(v,x);
+        group.userData.cloth.at(-1).base[v*3]=x;
+      }
+      if(i===0) peak=h+.62;
+      continue;
+    }
     box(parts,trim,0,h*.91+.52,z,width*.96,.095,.095);
     const primary=!flagship&&tier>=S.tiers.length-2&&i===1?accent:sail;
     cloth(group,new THREE.PlaneGeometry(1,1,...S.sailGrid),flagship?heraldry(sail,i===1,false):material(primary,true),0,h*.66+.54,z+.08,width*.87,h*.49,false,i);
@@ -198,7 +220,7 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
   }
   const flagZ=masts===1?length*.03:length*.31;
   part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
-  cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(0x132b25,false,true):pennantMaterial(),.47,peak+.38,flagZ,.94,.53,true,0);
+  cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(paint.trim??0x132b25,false,true):paint.trim===undefined?pennantMaterial():heraldry(paint.trim,true,false),.47,peak+.38,flagZ,.94,.53,true,0);
   staticBatches(group,parts);
   const lamp=new THREE.MeshStandardMaterial({color:S.gold,emissive:WEATHER.lanternColor,emissiveIntensity:0});
   const lantern=part(group,cube,lamp,0,.89,-length*.42,.22,.28,.22);
@@ -211,13 +233,17 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
   return group;
 }
 
-export function update(group,t) {
-  for(const {mesh,flag,phase,base} of group.userData.cloth){
+export function update(group,t,furl=1) {
+  for(const {mesh,flag,phase,y:centre,height,base} of group.userData.cloth){
+    if(!flag){
+      mesh.scale.y=height*furl;
+      mesh.position.y=centre+height*(1-furl)/2;
+    }
     const attr=mesh.geometry.attributes.position;
     for(let i=0;i<attr.count;i++){
       const x=base[i*3], y=base[i*3+1];
       const bend=flag?(x+.5)*S.flagMotion*Math.sin(t*7-x*9):
-        (1-4*x*x)*(S.sailBend+S.sailMotion*Math.sin(t*3.4+phase+y*3));
+        (SAIL.furledBillow+(1-SAIL.furledBillow)*furl)*(1-4*x*x)*(S.sailBend+S.sailMotion*Math.sin(t*3.4+phase+y*3));
       attr.setZ(i,bend);
     }
     attr.needsUpdate=true;
@@ -227,4 +253,45 @@ export function update(group,t) {
 export function disposeShip(group) {
   for(const mesh of group.children) if(mesh!==group.userData.lanternMesh) mesh.geometry.dispose();
   group.userData.lanternMesh?.material.dispose();
+}
+
+export function buildAnchor(model,length) {
+  const rig=new THREE.Group(), hook=new THREE.Group();
+  rig.position.set(0,.69,length*.59);
+  model.add(rig);
+  rig.add(hook);
+  const iron=new THREE.MeshStandardMaterial({color:S.iron,metalness:.6,roughness:.5,transparent:true,opacity:SAIL.anchorOpacity,depthTest:false,depthWrite:false});
+  const bar=new THREE.BoxGeometry(1,1,1);
+  function piece(x,y,w,h,angle=0){
+    const mesh=new THREE.Mesh(bar,iron);
+    mesh.position.set(x,y,0);
+    mesh.scale.set(w,h,.07);
+    mesh.rotation.z=angle;
+    hook.add(mesh);
+  }
+  piece(0,-.23,.075,.42);
+  piece(0,-.13,.30,.065);
+  piece(0,-.42,.30,.065);
+  piece(-.16,-.36,.075,.18,-.55);
+  piece(.16,-.36,.075,.18,.55);
+  const ringGeometry=new THREE.TorusGeometry(.068,.023,5,10);
+  hook.add(new THREE.Mesh(ringGeometry,iron));
+  const chainGeometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+  const chainMaterial=new THREE.LineBasicMaterial({color:S.iron,transparent:true,opacity:SAIL.anchorOpacity,depthTest:false,depthWrite:false});
+  rig.add(new THREE.Line(chainGeometry,chainMaterial));
+  rig.visible=false;
+  return {
+    update(amount){
+      rig.visible=amount>SAIL.anchorStow;
+      hook.position.set(0,-amount*SAIL.anchorDrop,0);
+      const points=chainGeometry.attributes.position;
+      points.setY(1,hook.position.y);
+      points.needsUpdate=true;
+      chainGeometry.computeBoundingSphere();
+    },
+    dispose(){
+      model.remove(rig);
+      for(const resource of [bar,iron,ringGeometry,chainGeometry,chainMaterial]) resource.dispose();
+    }
+  };
 }

@@ -119,9 +119,9 @@ html, body { overscroll-behavior: none; }
 body { margin: 0; overflow: hidden; background: #087fa7; color: var(--white); user-select: none; }
 .sprite { position: absolute; pointer-events: none; }
 .icon { width: 1em; height: 1em; flex: none; display: inline-block; vertical-align: middle; }
-#sea, #labels, #navigation, #hurt, #evolve-flash { position: fixed; inset: 0; }
+#sea, #labels, #navigation, #hurt { position: fixed; inset: 0; }
 #sea { display: block; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#labels, #navigation, #hurt, #evolve-flash, .hud, .location, #quest, #stick, #hint, #message { pointer-events: none; }
+#labels, #navigation, #hurt, .hud, .location, #quest, #stick, #hint, #message { pointer-events: none; }
 
 body:has(#title-screen:not([hidden]), #menu[open]) :is(#labels, #navigation, #full-callout, #event-hud, #event-flash) {
   visibility: hidden;
@@ -205,7 +205,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   box-shadow: inset 0 2px 2px #efffbcad, inset 0 -2px 1px #21501385;
   transition: width .15s ease;
 }
-#hp-value, #hp-regen, .currency, .cargo, .sink-count, .world-label, .boss-banner, .damage, #evolution, #fps {
+#hp-value, #hp-regen, .currency, .cargo, .sink-count, .world-label, .boss-banner, .damage, #fps {
   font-family: var(--title);
   paint-order: stroke fill;
   -webkit-text-stroke: 2px var(--ink);
@@ -427,8 +427,6 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .board-meter { pointer-events: none; width: calc(23px * var(--ui-scale)); height: calc(23px * var(--ui-scale)); border-radius: 50%; background: conic-gradient(var(--brass) var(--progress), var(--teak-dark) var(--progress)); border: 2px solid var(--brass-shine); box-shadow: 0 2px 4px #102536; }
 .board-meter::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--wood); }
 #hurt { z-index: 4; opacity: 0; box-shadow: inset 0 0 13vmin 2vmin #ff3429cc; }
-#evolve-flash { z-index: 4; opacity: 0; background: radial-gradient(ellipse, #fff2b3bd, #eab052b5 85%); }
-#evolution { position: fixed; z-index: 5; top: 34%; left: 50%; translate: -50% -50%; pointer-events: none; white-space: nowrap; color: var(--brass-shine); font-size: calc(31px * var(--ui-scale)); -webkit-text-stroke-width: 4px; animation: panel-drop .45s ease-out; }
 
 #hint, #message {
   position: fixed;
@@ -1276,3 +1274,138 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
   width: var(--quest-width);
 }
 #endless-card { bottom: calc(var(--safe-bottom) + 64px * var(--ui-scale)); }
+
+#sail-control {
+  position: fixed;
+  z-index: 3;
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 53px * var(--ui-scale));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(42px, 1fr));
+  width: var(--quest-width);
+  gap: 2px;
+}
+#game-surface:has(#endless-card:not([hidden])) #sail-control {
+  right: calc(var(--safe-right) + var(--quest-width) + 8px);
+}
+#sail-control button, .rudder {
+  touch-action: none;
+  border: 1px solid #c69859;
+  border-radius: 7px;
+  background: linear-gradient(#704627, #372018);
+  color: #ffe1a3;
+  box-shadow: inset 0 1px #f2c58270, 0 2px 4px #27181180;
+  padding: 2px;
+  min-width: 0;
+}
+#sail-control button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 44px;
+  font-size: max(10px, calc(11px * var(--ui-scale)));
+  white-space: nowrap;
+}
+#sail-control button[aria-pressed=true], .rudder[aria-pressed=true] {
+  background: linear-gradient(#ffe09d, #bd8240);
+  color: #382015;
+}
+#sail-control svg { width: 20px; height: 20px; fill: currentColor; }
+.rudder {
+  position: fixed;
+  z-index: 3;
+  bottom: calc(var(--safe-bottom) + 106px * var(--ui-scale));
+  width: max(48px, calc(56px * var(--ui-scale)));
+  height: max(48px, calc(56px * var(--ui-scale)));
+}
+#rudder-left { left: var(--safe-left); }
+#rudder-right { right: calc(var(--safe-right) + var(--quest-width) + 8px); }
+.rudder svg { width: 27px; fill: none; stroke: currentColor; stroke-width: 2.5; }
+#stick[data-helm] i { visibility: hidden; }
+
+/* Sail labels: bolder; right rudder on the right edge above the sail control */
+#sail-control button { font: 800 max(11px, calc(12px * var(--ui-scale))) / 1.1 var(--body); text-shadow: 0 1px 0 #0008; }
+#sail-control button[aria-pressed=true] { text-shadow: 0 1px 0 #fff6; }
+#rudder-right { right: var(--safe-right); }
+
+/* The harbor controls use game coordinates, including rotated portrait mode. */
+@container (max-height: 450px) {
+  .hud-actions > button { height: min(var(--action-height), 7.2cqh); }
+}
+#pilot-badge, #pilot-resume {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(var(--safe-bottom) + 52px * var(--ui-scale));
+  white-space: nowrap;
+  font-size: calc(14px * var(--ui-scale));
+}
+#pilot-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 3px 2px 9px;
+  color: #ffe6b6;
+  background: linear-gradient(#614127,#352217);
+  border: 1px solid #bf9054;
+  border-radius: 7px;
+}
+#pilot-cancel { min-height: 36px; min-width: 36px; padding: 0; }
+#yard-tabs, #yard-ships {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+#yard-ships { grid-template-columns: repeat(4,minmax(0,1fr)); }
+#yard-tabs button, #yard-ships button { padding: 2px 4px; min-width: 0; font-size: 13px; }
+:is(#yard-tabs,#yard-ships) button[aria-pressed=true] {
+  color: #fff4cf;
+  filter: brightness(1.14);
+  box-shadow: inset 0 0 0 2px #eac077;
+}
+.yard-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 10px; }
+#yard-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 145px;
+  background: radial-gradient(ellipse at center,#6c8378,#242f2d);
+  border: 2px solid #a97e48;
+  border-radius: 8px;
+}
+#yard-details { display: grid; gap: 5px; align-content: start; font-weight: 800; }
+#yard-details > button { min-height: 36px; }
+.yard-stats { display: grid; gap: 3px; font-size: 13px; }
+.yard-stats > div { display: grid; grid-template-columns: 4.5em 1fr 3.5em; align-items: center; gap: 3px; }
+.yard-stats b { text-align: right; }
+.yard-meter { height: 7px; background: #4e3626; border-radius: 6px; overflow: hidden; }
+.yard-meter i { display: block; height: 100%; background: linear-gradient(#ecc474,#a87833); }
+.paint-zone { min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12px; }
+.paint-zone > div { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 3px; }
+.paint-swatch {
+  aspect-ratio: 1;
+  min-height: 24px;
+  padding: 0;
+  background: var(--swatch);
+  border: 1px solid #775332;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #fff4;
+}
+.paint-swatch[aria-pressed=true] { outline: 2px solid #301908; outline-offset: -2px; box-shadow: inset 0 0 0 3px #ffe4a8; }
+
+/* Short screens: smaller rudders tucked just above the sail control, clear of the 返航 button */
+@media (max-height: 450px), (orientation: portrait) and (pointer: coarse) and (max-width: 450px) {
+  .rudder { width: 42px; height: 42px; min-height: 0; min-width: 0; bottom: calc(var(--safe-bottom) + 53px * var(--ui-scale) + 46px); }
+  .rudder svg { width: 22px; }
+}
+
+/* Shipyard on short screens: slimmer tabs so the 3D preview + buy button fit */
+@media (max-height: 450px), (orientation: portrait) and (pointer: coarse) and (max-width: 450px) {
+  #yard-tabs button, #yard-ships button { min-height: 28px; height: 28px; font-size: 12px; }
+  #yard-tabs, #yard-ships { gap: 4px; margin-bottom: 2px; }
+  #yard-preview { min-height: 0; height: 132px; }
+  .yard-layout { align-items: start; }
+  #yard-details { gap: 2px; font-size: 12px; }
+}

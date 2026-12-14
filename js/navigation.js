@@ -72,7 +72,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       let boss=null,questRange=Infinity,crippled=null,crippledRange=Infinity;
       const goHome=data.cargo.length>=player.stats.cargo*PORT.caution||key==='unload'||key==='batch';
       if(goHome) questTarget=home;
-      else if(key==='upgrade') questTarget=yard;
+      else if(key==='upgrade'||key.startsWith('ship:')) questTarget=yard;
       else if(target!==undefined) questTarget=gates.nearest(target);
       else if(key==='pickup'||key==='barrel'||key==='chest'){
         for(const site of economy.chestSites){

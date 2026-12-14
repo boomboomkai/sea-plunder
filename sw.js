@@ -1,9 +1,11 @@
-const CACHE = 'sea-plunder-v5';
+const CACHE = 'sea-plunder-v7';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
 const PRECACHE = [
   'index.html',
   'js/minimap.js',
+  'js/autopilot.js',
+  'js/shipyard.js',
   'js/chart.js',
   'js/chart-art.js',
   'js/exploration.js',

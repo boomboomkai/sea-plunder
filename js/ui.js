@@ -3,6 +3,7 @@ import { playerStats, totalLevel, upgradeCost, canAffordUpgrade } from './econom
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
+import { createShipyard } from './shipyard.js';
 
 const get=id=>document.getElementById(id);
 const coins=new Intl.NumberFormat('zh-TW');
@@ -18,7 +19,8 @@ const money=value=>{
   return `${compact.format(value/scale)}${suffix}`;
 };
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
-const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'船艦升級',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
+
+const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'造船廠',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
@@ -86,13 +88,14 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     return {name,title,levels,stats,button};
   });
   let shownGold=data.gold,shownGems=-1,shownHp=-1,shownCargo=-1,shownHpMax=-1,shownCargoMax=-1;
-  let mode='title',noticeUntil=0,evolveUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
+  let mode='title',noticeUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
   let focusBefore=null;
   start.textContent=hadSave?'繼續航行':'開始航行';
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
+  const shipyard=createShipyard(data,actions.shipyard,close);
   function refreshUpgrade(){
-    get('upgrade-total').textContent=`船艦總等級 ${totalLevel(data.levels)}　・　金幣 ${coins.format(data.gold)}`;
+    get('upgrade-total').textContent=`${shipyard.activeName()}・總等級 ${totalLevel(data.levels)}　・　金幣 ${coins.format(data.gold)}`;
     cards.forEach(({name,title,levels,stats,button},i)=>{
       const level=data.levels[i],max=level>=PLAYER.maxLevel;
       const nextLevels=data.levels.slice();
@@ -100,7 +103,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       title.textContent=`${name} ${level} 級`;
       levels.forEach((pip,j)=>pip.classList.toggle('active',j<level));
       const current=player.stats;
-      stats.innerHTML=statChips(current,max?current:playerStats(nextLevels),i);
+      stats.innerHTML=statChips(current,max?current:playerStats(nextLevels,data.activeShip),i);
       const cost=upgradeCost(i,level);
       button.classList.toggle('maxed',max);
       button.lastElementChild.textContent=max?'滿級':priceText(cost);
@@ -173,6 +176,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       el.setAttribute('aria-pressed',String(on));
     }
     get('quality').value=s.quality;
+    get('control-mode').value=s.controlMode;
     sensitivity.value=s.sensitivity;
     get('sensitivity-value').textContent=Math.round(s.sensitivity*100)+'％';
     get('fps').hidden=!s.showFps;
@@ -231,6 +235,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(next==='upgrade'){
       if(!data.upgradeHintSeen){data.upgradeHintSeen=true;actions.save();}
       refreshUpgrade();
+      shipyard.open();
     }
     if(next==='pause'){
       get('tutorial-skip').hidden=data.tutorial===TUTORIAL.done;
@@ -363,6 +368,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
   endlessAction.addEventListener('click',()=>endless.active?actions.leaveEndless():actions.startEndless());
   get('quality').addEventListener('change',event=>soundSettings('quality',event.target.value));
+  get('control-mode').addEventListener('change',event=>soundSettings('controlMode',event.target.value));
   sensitivity.addEventListener('input',event=>soundSettings('sensitivity',Number(event.target.value)));
   get('help-open').addEventListener('click',()=>open('help'));
   get('restart-open').addEventListener('click',()=>open('restart'));
@@ -429,6 +435,17 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
   });
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
+  const pilotBadge=get('pilot-badge'),pilotStatus=pilotBadge.firstElementChild;
+  const resumeButton=get('pilot-resume'),returnButton=get('pilot-return');
+  returnButton.addEventListener('click',actions.returnToPort);
+  get('pilot-cancel').addEventListener('click',actions.stopAutopilot);
+  resumeButton.addEventListener('click',actions.resumeTarget);
+  window.addEventListener('keydown',event=>{
+    if(mode!=='play'||event.code!=='KeyR'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+      event.target.matches?.('input,select,textarea,[contenteditable]')) return;
+    event.preventDefault();
+    actions.returnToPort();
+  });
 
   return {
     skipTitle,victory,reward,toast,
@@ -449,11 +466,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
         {duration:UI.coinBounce*1000,easing:'ease-out'});
     },
     get mode(){return mode;},
-    evolution(t){
-      evolveUntil=t+PORT.evolution;
-      get('evolution').textContent=player.tier===PLAYER.tierLevels.length?'傳說旗艦':'船艦進化！';
-      get('evolution').hidden=false;
-    },
+    renderShipyard:shipyard.render,
     yard(t){yardUntil=t+FLOW.introHint;},
     update(t,dt,camera,fps){
       if(mode!=='play') return;
@@ -468,7 +481,12 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
           achievementUntil=t+FLOW.toast;
         }
       }
-      get('evolution').hidden=t>=evolveUntil;
+      const pilotMode=actions.autopilotMode();
+      pilotBadge.hidden=!pilotMode;
+      const pilotText=pilotMode==='resume'?'正在返回先前目標':'自動返航中';
+      if(!pilotBadge.hidden&&pilotStatus.textContent!==pilotText) pilotStatus.textContent=pilotText;
+      resumeButton.hidden=!actions.canResume()||endless.active;
+      returnButton.disabled=endless.active||player.deadAt!==null;
       overlay.hidden=data.cargo.length<player.stats.cargo||player.deadAt!==null;
       if(!overlay.hidden) projected(overlay,camera,player.x,player.root.position.y+player.model.userData.height+.6,player.z);
       if(t<hudTime) return;
@@ -557,7 +575,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       get('tutorial-hand').hidden=hint.hidden||data.tutorial!==TUTORIAL.sail||dragged;
       const upgrading=data.tutorial===TUTORIAL.upgrade;
       upgradeButton.classList.toggle('tutorial-target',!hint.hidden&&upgrading&&affordable);
-      const coach=upgrading&&!affordable?TUTORIAL_GUIDE.earnUpgrade:tutorial[data.tutorial]??'';
+      const coach=data.tutorial===TUTORIAL.sail?
+        `${TUTORIAL_GUIDE.sailHints[data.settings.controlMode]}，${tutorial[TUTORIAL.sail]}`:upgrading&&!affordable?TUTORIAL_GUIDE.earnUpgrade:tutorial[data.tutorial]??'';
       if(hint.lastElementChild.textContent!==coach) hint.lastElementChild.textContent=coach;
       if(!get('fps').hidden) get('fps').textContent=`${Math.round(fps)} 影格／秒`;
     }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, VIEW, NAV } from './config.js';
+import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, VIEW, NAV, FLEET, PAINT } from './config.js';
 import { waveHeight } from './ocean.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { validLevel } from './save.js';
@@ -11,15 +11,17 @@ export const upgradeCost=(index,level)=>Math.round(P.baseCosts[index]*P.costGrow
 export const canAffordUpgrade=data=>data.levels.some((level,index)=>
   level<P.maxLevel&&data.gold>=upgradeCost(index,level));
 
-export function playerStats([hull,cannon,hold,sail]) {
-  let guns=P.guns;
-  for(const level of P.gunLevels) if(level<=cannon) guns=P.gunLevels.indexOf(level)+1;
+export function playerStats([hull,cannon,hold,sail],id='sloop') {
+  const ship=FLEET[id];
   return {
-    hp:Math.round(P.hp*P.hpGrowth**(hull-1)),damage:Math.round(P.damage*P.damageGrowth**(cannon-1)),
-    cargo:P.cargo+P.cargoStep*(hold-1),speed:P.speed+P.speedStep*(sail-1),
-    turn:P.turn+P.turnStep*(sail-1),guns,cooldown:P.cooldown
+    hp:Math.round(ship.hp*P.hpGrowth**(hull-1)),damage:Math.round(P.damage*P.damageGrowth**(cannon-1)),
+    cargo:ship.cargo+P.cargoStep*(hold-1),speed:ship.speed+P.speedStep*(sail-1),
+    turn:ship.turn+P.turnStep*(sail-1),guns:ship.guns,cooldown:P.cooldown
   };
 }
+
+export const shipUnlocked=(data,spec)=>data.quest.index>=spec.quest&&(!spec.zone||data.unlocked[spec.zone-1]);
+export const paintStyle=paint=>Object.fromEntries(Object.entries(paint).map(([zone,index])=>[zone,PAINT[zone].colors[index][1]]));
 
 export function lootUnits(gold,count) {
   const base=Math.floor(gold/count),remainder=gold%count;
@@ -115,16 +117,49 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     for(let i=0;i<fit;i++) cargo.push(values[i]);
     if(fit<values.length) drop(values.slice(fit),x,z,t);
   }
-  function setLevels(levels,animate=true) {
-    const previous=player.stats,tier=player.tier;
+  function setLevels(levels) {
+    const previous=player.stats;
     for(let i=0;i<data.levels.length;i++) data.levels[i]=validLevel(levels[i]);
-    player.stats=playerStats(data.levels);
+    player.stats=playerStats(data.levels,data.activeShip);
     if(player.deadAt===null) player.hp=Math.min(player.stats.hp,Math.max(1,player.hp+player.stats.hp-previous.hp));
-    let next=0;
-    for(const threshold of P.tierLevels) if(totalLevel(data.levels)>=threshold) next++;
-    if(next!==tier||previous.guns!==player.stats.guns) player.setTier(next);
     if(cargo.length>player.stats.cargo) drop(cargo.splice(player.stats.cargo),player.x,player.z,fx.time());
-    if(animate&&next>tier) fx.evolve();
+  }
+
+  const atYard=()=>player.deadAt===null&&Math.hypot(player.vx,player.vz)<PORT.speed&&isNear(player.x,player.z,PORT.yard);
+  function refreshShip(){
+    player.style={...player.style,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeShip].paint)};
+    player.setTier(FLEET[data.activeShip].tier);
+  }
+  function buyShip(id) {
+    const spec=Object.hasOwn(FLEET,id)?FLEET[id]:null;
+    if(!spec||Object.hasOwn(data.fleet,id)||!atYard()||!shipUnlocked(data,spec)||data.gold<spec.gold||data.gems<spec.gems) return false;
+    data.gold-=spec.gold;
+    data.gems-=spec.gems;
+    data.fleet[id]={levels:P.baseCosts.map(()=>1),paint:{}};
+    fx.sound('ship_buy');
+    fx.event();
+    return true;
+  }
+  function switchShip(id) {
+    if(!Object.hasOwn(data.fleet,id)||data.activeShip===id||!atYard()) return false;
+    if(cargo.length+deliveries.length>playerStats(data.fleet[id].levels,id).cargo) return false;
+    const health=player.hp/player.stats.hp;
+    data.activeShip=id;
+    data.levels=data.fleet[id].levels;
+    player.stats=playerStats(data.levels,id);
+    player.hp=health*player.stats.hp;
+    player.broadsides.forEach(side=>{side.queue=null;});
+    refreshShip();
+    fx.event();
+    return true;
+  }
+  function applyPaint(id,zone,index) {
+    if(!Object.hasOwn(data.fleet,id)||!Object.hasOwn(PAINT,zone)||!Number.isInteger(index)||!PAINT[zone].colors[index]) return false;
+    data.fleet[id].paint[zone]=index;
+    if(id===data.activeShip) refreshShip();
+    fx.sound('paint_apply');
+    fx.save();
+    return true;
   }
   function upgrade(index) {
     const level=data.levels[index],cost=upgradeCost(index,level);
@@ -161,7 +196,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   }
 
   return {
-    credit,drop,load,setLevels,upgrade,
+    credit,drop,load,setLevels,upgrade,atYard,buyShip,switchShip,applyPaint,refreshShip,
     get pendingCargo(){return deliveries.map(crate=>crate.value);},
     get chestSites(){return floats;},
     get floatingCrates(){return crates;},

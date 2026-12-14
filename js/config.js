@@ -11,8 +11,47 @@ export const WORLD = {
   colors: { sand:0xf8ce7b, wet:0xeab774, grass:0x7ec171, rock:0x7d9b9d, bark:0x926041, leaf:0x258f70, lightLeaf:0x59bd70, dock:0xb77c52, wall:0xffe1a4, roof:0xb15340, white:0xfff1d4, gold:0xffcf63 }
 };
 export const PLAYER = { hp:100, hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, turn:1.6, turnStep:.06, guns:1, gunLevels:[1,4,8,12], cargo:20, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:20, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6, respawn:2.5, regenDelay:6, regenRate:.03, cargoLoss:.5, gold:0, gems:0 };
-export const SHIP = { thrust:13, coast:1.18, turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, hitFlash:.12, hitFlashGap:.06, hitTint:0xff9b69, hitTintMax:.22, steerDead:.04, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
-export const COMBAT = { range:26, armorFloor:.2, halfAngle:35*Math.PI/180, gunDelay:.08, arcSegments:34, fanHeight:.13, fanOpacity:.15, activeOpacity:.32, neutral:0xe5fff7, active:0xff6457, flightSpeed:30, minFlight:.24, minApex:1, apexRatio:.15, overshoot:1.2, ballRadius:.15, hitHeight:2.15, muzzleHeight:.86, smokeStep:.065, warningTime:.45, warningColor:0xff4848, warningOpacity:.21, warningDim:.55, warningPulses:2, portGlow:.23, glowOpacity:.66, impactSmokeGuns:4, balanceHitChance:.75 };
+export const SHIP = { turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, hitFlash:.12, hitFlashGap:.06, hitTint:0xff9b69, hitTintMax:.22, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
+export const FLEET = {
+  sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,gems:0,quest:0,zone:0},
+  schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
+  frigate:{name:'三桅巡防艦',tier:3,plan:'frigate',hp:165,cargo:34,speed:9.6,turn:1.82,guns:3,gold:1400,gems:3,quest:8,zone:1},
+  galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2}
+};
+export const LEGACY_SHIPS = ['sloop','sloop','schooner','frigate','galleon'];
+const pirateColors = [
+  ['烏木黑',0x282226],['深海藍',0x1c4868],['酒紅',0x822e44],['象牙白',0xede0bd],
+  ['舊金',0xad803d],['海綠',0x36705d],['鐵灰',0x5c646b],['紫羅蘭',0x63487c]
+];
+export const PAINT = {
+  hull:{name:'船殼',colors:pirateColors},
+  sail:{name:'船帆',colors:pirateColors},
+  trim:{name:'裝飾與旗幟',colors:pirateColors},
+  cannons:{name:'火砲',colors:[['黑鐵',0x33343b],['青銅',0x8a6547],['黃銅',0xc9a04b],['銀',0xb7c3ca]]}
+};
+export const AUTOPILOT = {
+  targetMemory:10,resumeWindow:25,clearance:4.5,waypointSamples:12,waypointReach:1.6,
+  tightDistance:12,turnSlow:.48,turnPivot:1.05,arrival:3,combatArrival:18,replan:.85,
+  targetMove:5,stallTime:18,progressDistance:2,brakeMargin:.9
+};
+export const SAIL = {
+  speeds:[1,.6,.25,0], cloth:[1,.63,.3,.08], initial:1, anchor:3,
+  animation:5, anchorDrop:1.65, anchorOpacity:.78, anchorStow:.02, furledBillow:.3
+};
+export const HANDLING = {
+  referenceLength:4.1, turnSizePower:.7, radiusSizePower:.85, radius:4.2, pivotSpeed:.1,
+  minSteer:.25, speedSteer:.7, anchorSteer:.45, headingResponse:2.4,
+  waterDrag:.47, thrust:1.1, thrustSizePower:.35, lateralDrag:3.5,
+  anchorBrake:4.8, stopSpeed:.07, anchoredCurrent:.16,
+  rudderEase:9, dragPixels:85, wheelAngle:155, wheelDead:.015, creakAngle:.32,
+  enemyAlignFloor:.22, enemyAvoidanceSize:1.5
+};
+export const AIM = {
+  minFlight:.8, maxFlight:1.5, gravity:9.8, warningTime:.8, eliteTier:3,
+  spreadSmall:3, spreadElite:1.75, spreadBoss:1.35, hitRadius:.95, hullRadiusFactor:.63,
+  damageSmall:1.18, damageElite:1.12, circleSegments:32, circleHeight:.15
+};
+export const COMBAT = { range:26, armorFloor:.2, halfAngle:35*Math.PI/180, gunDelay:.08, arcSegments:34, fanHeight:.13, fanOpacity:.15, activeOpacity:.32, neutral:0xe5fff7, active:0xff6457, flightSpeed:30, minFlight:.24, minApex:1, apexRatio:.15, overshoot:1.2, ballRadius:.15, hitHeight:2.15, muzzleHeight:.86, smokeStep:.065, warningColor:0xff4848, warningOpacity:.55, warningDim:.45, warningPulses:2, impactSmokeGuns:4, balanceHitChance:.75 };
 export const ENEMIES = {
   cripple:.2, respawn:25, patrol:16, waypointRadius:3, distanceBand:2, broadsideSpeed:.40, avoidance:9, avoidanceStrength:2.6, stopTurn:.095, labelRange:49, healthSegments:8, modeTick:.65, spawnTries:160, clearance:9, fireInterval:.16, sloopGunLevel:7,
   zones:[{min:60,max:180,ships:{merchant:8}},{min:180,max:320,ships:{sloop:5,merchant:2}},{min:320,max:450,ships:{galleon:2,sloop:1}}],
@@ -66,11 +105,11 @@ export const GATES = {
 export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
-export const SAVE = { key:'seaPlunder.v1', version:3, interval:5 };
+export const SAVE = { key:'seaPlunder.v1', version:4, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
-  [15,'第三章　深海霸主與戰艦進化'],[20,'第四章　傳說考驗與終局事件']
+  [15,'第三章　深海霸主與戰艦'],[20,'第四章　傳說考驗與終局事件']
 ];
 export const BOUNTY = { after:12, gold:2600, gems:12 };
 export const QUESTS = [
@@ -80,13 +119,13 @@ export const QUESTS = [
   ['登船掠奪 3 艘商船','merchant',3,120,1],
   ['將貨艙提升至 Lv.4','cargo',4,180,2],
   ['解鎖骷髏海峽','gate',1,250,2],
-  ['火砲升到 Lv.4，解鎖雙砲齊射','cannon',4,300,2],
+  ['將火砲提升至 Lv.4','cannon',4,300,2],
   ['登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
   ['在深水區擊殺 3 隻海怪','monster',3,700,3],
   ['單次卸貨賺取 600 金幣','batch',600,900,4],
   ['解鎖王冠深海並登船掠奪 10 艘皇家戰艦','galleon',10,4000,8],
   ['在王冠深海討伐 5 隻海怪','monster:zone3',5,6000,10],
-  ['總等級達 40，進化為傳說旗艦','total',40,8000,10],
+  ['購買重型戰列艦','ship:galleon',1,8000,10],
   ['累計獲得 60 顆寶石','gems',60,10000,0],
   ['任兩項屬性升到 Lv.14 以上','twoStats',14,15000,10],
   ['任三項屬性升到 Lv.18 以上','threeStats',18,25000,15],
@@ -130,6 +169,7 @@ export const AUDIO = {
   melody:[62,66,69,69,71,69,66,64,62,57,62,64,66,69,74,73,71,69,66,64,62,64,62,57],
   bass:[38,43,45,38], lowpass:1650, distance:45,
   sampleMax:4, sampleGap:.045, sampleGain:{default:.8,cannon:.7,coin:.6,click:.5,cheer:.7},
+  optionalSamples:['sail_unfurl','sail_furl','anchor_drop','anchor_raise','rudder_creak','shell_whistle','water_miss','ship_buy','paint_apply','autopilot_on','autopilot_off','resume_target'],
   sounds:{
     lightning:[[115,.42,.2,'sawtooth',.46],[980,.32,.34,'noise',.31]],
     enrage:[[74,.8,.22,'sawtooth',.7],[110,.55,.14,'triangle',.58,.19]],
@@ -180,15 +220,16 @@ export const EVENTS = {
 };
 export const EVENT_KEYS = ['maelstrom','armada','sovereign'];
 
-export const SETTINGS = { quality:'auto', sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
+export const SETTINGS = { quality:'auto', controlMode:'helm', sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
 export const TUTORIAL_GUIDE = {
   pulse:3.5, ring:2.6, height:5, edgeInset:.68, completeTime:1.1,
+  sailHints:{helm:'右下調帆、左右轉舵',joystick:'右下調帆、搖桿轉向'},
   earnUpgrade:'先撈取物資並回港卸貨，存夠金幣再升級',
   lines:[
-    '按住海面拖曳，沿著金色標記撈取物資',
+    '循金色標記撈取物資',
     '讓側舷朝向商船，開砲使它癱瘓',
     '駛入金色圓圈並停留，完成登船掠奪',
-    '帶著貨物回到卸貨圈，在圈內減速',
+    '駛入卸貨圈，下錨卸貨',
     '點亮起的「升級」，強化任一項船艦屬性'
   ]
 };

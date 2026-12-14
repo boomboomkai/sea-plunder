@@ -109,6 +109,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     part.title=title;
   }
   function reset(actor,level,home,zoneIndex,t){
+    actor.life=(actor.life??0)+1;
     const {spec,type}=actor;
     const stats=monsterStats(type,level);
     Object.assign(actor,{...home,home,level,zoneIndex,zone:E.zones[zoneIndex],deadAt:null,disabled:!accessible({debug:actor.debug,zoneIndex}),
@@ -118,6 +119,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     actor.root.position.set(actor.x,waveHeight(actor.x,actor.z,t),actor.z);
     for(const lava of actor.lava) lava.live=false;
     for(const [i,arm] of actor.arms.entries()){
+      arm.life=(arm.life??0)+1;
       arm.angle=i*TAU/actor.arms.length+actor.heading;
       arm.zoneIndex=zoneIndex;
       arm.debug=actor.debug;
@@ -290,6 +292,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
           const a=arm.angle+j*TAU/M.small.max;
           const x=actor.x+Math.sin(a)*arm.reach,z=actor.z+Math.cos(a)*arm.reach;
           if(!deep(actor.zoneIndex,x,z)||actor.arms.some(other=>other.deadAt===null&&distance(other,{x,z})<M.small.radius*2)) continue;
+          arm.life++;
           Object.assign(arm,{x,z,hp:arm.stats.hp,deadAt:null,nextAttack:t+M.types.kraken.warning,warning:false,ripple:-Infinity});
           count++;
           break;

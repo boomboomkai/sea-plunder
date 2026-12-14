@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMBAT as C, SHIP, FX, FEEL } from './config.js';
+import { COMBAT as C, SHIP, FX, FEEL, AIM } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { angleDifference } from './ship.js';
@@ -25,7 +25,7 @@ function nearHull(ship,x0,z0,x,z) {
   return (ax+dx*f)**2+(az+dz*f)**2<=1?f:null;
 }
 
-function createFan(scene,warning=false) {
+function createFan(scene) {
   const xz=[[0,0]];
   const indices=[];
   for(let i=0;i<=C.arcSegments;i++){
@@ -38,7 +38,7 @@ function createFan(scene,warning=false) {
   const position=new THREE.BufferAttribute(new Float32Array(xz.length*3),3);
   geometry.setAttribute('position',position);
   const material=new THREE.MeshBasicMaterial({color:C.neutral,transparent:true,opacity:C.fanOpacity,
-    depthWrite:false,depthTest:warning,side:THREE.DoubleSide});
+    depthWrite:false,depthTest:false,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(geometry,material);
   mesh.frustumCulled=false;
   mesh.renderOrder=1;
@@ -47,7 +47,7 @@ function createFan(scene,warning=false) {
   return {
     mesh,
     hide(){mesh.visible=false;},
-    update(ship,side,active,t,pulse=1){
+    update(ship,side,active,t){
       mesh.visible=ship.deadAt===null;
       if(!mesh.visible) return;
       const cos=Math.cos(ship.heading),sin=Math.sin(ship.heading);
@@ -57,8 +57,8 @@ function createFan(scene,warning=false) {
         position.setXYZ(i,px,waveHeight(px,pz,t)+C.fanHeight,pz);
       }
       position.needsUpdate=true;
-      material.color.setHex(warning?C.warningColor:active?C.active:C.neutral);
-      material.opacity=warning?C.warningOpacity*pulse:active?C.activeOpacity:C.fanOpacity;
+      material.color.setHex(active?C.active:C.neutral);
+      material.opacity=active?C.activeOpacity:C.fanOpacity;
     }
   };
 }
@@ -68,44 +68,53 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
   const fans=sides.map(()=>createFan(scene));
   const geo=new THREE.SphereGeometry(C.ballRadius,7,5);
   const material=new THREE.MeshStandardMaterial({color:SHIP.iron,flatShading:true});
-  const shots=[],free=[],warnings=new Map();
-  const glowGeo=new THREE.SphereGeometry(C.portGlow,7,5);
-  function warn(ship,side,remaining,t){
-    let warning=warnings.get(ship)?.get(side);
-    if(!warning){
-      if(!warnings.has(ship)) warnings.set(ship,new Map());
-      const material=new THREE.MeshBasicMaterial({color:C.warningColor,transparent:true,depthWrite:false});
-      const glows=Array.from({length:ship.stats.guns},()=>{
-        const glow=new THREE.Mesh(glowGeo,material);
-        scene.add(glow);
-        return glow;
-      });
-      warning={fan:createFan(scene,true),glows,material};
-      warnings.get(ship).set(side,warning);
+  const shots=[],free=[];
+  const circleGeometry=new THREE.CircleGeometry(1,AIM.circleSegments).rotateX(-Math.PI/2);
+  function clearShot(shot){
+    shot.mesh.visible=false;
+    if(shot.mark) shot.mark.visible=false;
+    free.push(shot);
+  }
+  function warning(shot,x,z,t){
+    if(!shot.mark){
+      shot.mark=new THREE.Mesh(circleGeometry.clone(),new THREE.MeshBasicMaterial({
+        color:C.warningColor,transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide
+      }));
+      shot.mark.renderOrder=45;
+      shot.mark.frustumCulled=false;
+      scene.add(shot.mark);
     }
-    const phase=remaining/C.warningTime;
-    const pulse=C.warningDim+(1-C.warningDim)*Math.cos(phase*Math.PI*C.warningPulses)**2;
-    warning.fan.update(ship,side,true,t,pulse);
-    warning.material.opacity=C.glowOpacity*pulse;
-    const scale=ship.style.scale??1;
-    for(const [index,glow] of warning.glows.entries()){
-      const [x,z]=gunPosition(ship.length,ship.width,ship.stats.guns,index,side);
-      const port=ship.muzzle(side,x,z);
-      glow.visible=true;
-      glow.position.set(port.x,waveHeight(ship.x,ship.z,t)+C.muzzleHeight*scale,port.z);
+    if(!shot.whistled){
+      fx.sound('shell_whistle',Math.hypot(player.x-x,player.z-z));
+      shot.whistled=true;
     }
+    const radius=Math.max(AIM.hitRadius,player.radius*AIM.hullRadiusFactor);
+    shot.mark.visible=true;
+    shot.mark.scale.set(radius,1,radius);
+    shot.mark.position.set(x,0,z);
+    const points=shot.mark.geometry.attributes.position;
+    for(let i=0;i<points.count;i++){
+      points.setY(i,waveHeight(x+points.getX(i)*radius,z+points.getZ(i)*radius,t)+AIM.circleHeight);
+    }
+    points.needsUpdate=true;
+    const phase=(shot.start+shot.duration-t)/AIM.warningTime;
+    shot.mark.material.opacity=C.warningOpacity*(C.warningDim+(1-C.warningDim)*Math.cos(phase*Math.PI*C.warningPulses)**2);
   }
   function fire(ship,side,target,index,t) {
+    if(ship===player) fx.attacked?.(target,t);
     const [localX,localZ]=gunPosition(ship.length,ship.width,ship.stats.guns,index,side);
     const scale=ship.style.scale??1;
     const from=ship.muzzle(side,localX,localZ);
     from.y=waveHeight(ship.x,ship.z,t)+C.muzzleHeight*scale;
     const distance=Math.hypot(target.x-from.x,target.z-from.z);
-    const lead=distance/C.flightSpeed;
+    const enemy=ship!==player, elite=ship.boss||ship.tier>=AIM.eliteTier;
+    const lead=enemy?THREE.MathUtils.lerp(AIM.minFlight,AIM.maxFlight,clamp(distance/C.range,0,1)):distance/C.flightSpeed;
     const tx=target.x+target.vx*lead,tz=target.z+target.vz*lead;
     const dx=tx-from.x,dz=tz-from.z,l=Math.hypot(dx,dz)||1;
-    const endX=tx+dx/l*C.overshoot, endZ=tz+dz/l*C.overshoot;
-    const duration=Math.max(C.minFlight,(l+C.overshoot)/C.flightSpeed);
+    const spread=enemy?Math.sqrt(Math.random())*(ship.boss?AIM.spreadBoss:elite?AIM.spreadElite:AIM.spreadSmall):C.overshoot;
+    const angle=enemy?Math.random()*2*Math.PI:Math.atan2(dz,dx);
+    const endX=tx+Math.cos(angle)*spread,endZ=tz+Math.sin(angle)*spread;
+    const duration=enemy?lead:Math.max(C.minFlight,(l+C.overshoot)/C.flightSpeed);
     let shot=free.pop();
     if(!shot){
       const mesh=new THREE.Mesh(geo,material);
@@ -115,8 +124,9 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
     shot.mesh.position.set(from.x,from.y,from.z);
     shot.mesh.visible=true;
     Object.assign(shot,{
-      ship,from,dx:endX-from.x,dz:endZ-from.z,damage:ship.stats.damage,
-      waterY:waveHeight(endX,endZ,t+duration),apex:Math.max(C.minApex,distance*C.apexRatio),
+      ship,from,dx:endX-from.x,dz:endZ-from.z,damage:ship.stats.damage*(enemy?(elite?AIM.damageElite:AIM.damageSmall):1),
+      warned:enemy&&elite,whistled:false,
+      waterY:waveHeight(endX,endZ,t+duration),apex:enemy?AIM.gravity*duration**2/8:Math.max(C.minApex,distance*C.apexRatio),
       duration,start:t,smoke:t,lastX:from.x,lastY:from.y,lastZ:from.z
     });
     shots.push(shot);
@@ -140,29 +150,15 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
   }
   return {
     removeShips(ships){
-      for(const ship of ships){
-        for(const {fan,glows} of warnings.get(ship)?.values()??[]){
-          scene.remove(fan.mesh,...glows);
-          fan.mesh.geometry.dispose();
-          fan.mesh.material.dispose();
-          glows[0]?.material.dispose();
-        }
-        warnings.delete(ship);
-      }
       for(let i=shots.length-1;i>=0;i--){
         const shot=shots[i];
         if(!ships.includes(shot.ship)) continue;
-        shot.mesh.visible=false;
-        free.push(shot);
+        clearShot(shot);
         shots.splice(i,1);
       }
     },
     update(ships,t,extraTargets=[]) {
       const targets=extraTargets.length?[...ships,...extraTargets]:ships;
-      for(const sides of warnings.values()) for(const {fan,glows} of sides.values()){
-        fan.hide();
-        for(const glow of glows) glow.visible=false;
-      }
       const safe=inHarbor(player), firingPlayer=!safe&&player.deadAt===null;
       for(const ship of ships){
         if(ship!==player&&!firingPlayer) for(const side of ship.broadsides) side.queue=null;
@@ -173,23 +169,13 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
           const side=sides[i];
           const state=ship.broadsides[i],target=choose(ship,ship===player?targets:ships,side);
           if(ship===player) fans[i].update(ship,side,!!target,t);
-          const warningTime=ship===player?0:C.warningTime;
-          if(!state.queue&&target&&t>=state.ready-warningTime){
-            const start=Math.max(state.ready,t+warningTime);
-            state.queue={target,start,index:0};
-            state.ready=start+ship.stats.cooldown;
+          if(!state.queue&&target&&t>=state.ready){
+            state.queue={target,start:t,index:0};
+            state.ready=t+ship.stats.cooldown;
           }
           const q=state.queue;
           if(!q) continue;
           if(q.target.deadAt!==null||q.target.disabled){state.queue=null;continue;}
-          if(t<q.start){
-            warn(ship,side,q.start-t,t);
-            continue;
-          }
-          if(ship!==player&&q.index===0&&!withinArc(ship,q.target,side)){
-            state.queue=null;
-            continue;
-          }
           while(q.index<ship.stats.guns&&t>=q.start+q.index*C.gunDelay) fire(ship,side,q.target,q.index++,t);
           if(q.index===ship.stats.guns) state.queue=null;
         }
@@ -201,10 +187,15 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
         const x=shot.from.x+shot.dx*q,z=shot.from.z+shot.dz*q;
         const y=THREE.MathUtils.lerp(shot.from.y,shot.waterY,q)+4*shot.apex*q*(1-q);
         shot.mesh.position.set(x,y,z);
+        const enemy=shot.ship!==player;
+        const endX=shot.from.x+shot.dx,endZ=shot.from.z+shot.dz;
+        const radius=Math.max(AIM.hitRadius,player.radius*AIM.hullRadiusFactor);
+        if(shot.warned&&q<1&&shot.start+shot.duration-t<=AIM.warningTime) warning(shot,endX,endZ,t);
         let hit=null, first=Infinity;
-        for(const candidate of shot.ship===player?targets:ships){
-          if(candidate===shot.ship||(shot.ship===player?candidate===player:candidate!==player||!firingPlayer)) continue;
-          if(!accessible(candidate)||candidate.deadAt!==null) continue;
+        if(enemy){
+          if(q>=1&&firingPlayer&&Math.hypot(player.x-endX,player.z-endZ)<=radius) hit=player;
+        } else for(const candidate of targets){
+          if(candidate===player||!accessible(candidate)||candidate.deadAt!==null) continue;
           const f=nearHull(candidate,shot.lastX,shot.lastZ,x,z);
           if(f===null||f>=first) continue;
           const height=THREE.MathUtils.lerp(shot.lastY,y,f)-waveHeight(candidate.x,candidate.z,t);
@@ -228,11 +219,11 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
           if(hit.deadAt!==null) fx.sunk(hit);
         } else if(q>=1||hit) {
           fx.sound('splash',Math.hypot(player.x-x,player.z-z));
+          fx.sound('water_miss',Math.hypot(player.x-x,player.z-z));
           vfx.emit('splash',x,shot.waterY,z);
         }
         if(hit||q>=1){
-          shot.mesh.visible=false;
-          free.push(shot);
+          clearShot(shot);
           shots.splice(i,1);
         } else {
           shot.lastX=x;shot.lastY=y;shot.lastZ=z;

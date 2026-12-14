@@ -1,26 +1,59 @@
-import { UI } from './config.js';
-import { toGamePoint } from './viewport.js';
+import { UI, SAIL, HANDLING as H } from './config.js';
+import { toGamePoint, viewport } from './viewport.js';
 
-export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
+export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer,onManualSail) {
   const wheel=stick.querySelector('.stick-wheel');
   const grip=stick.lastElementChild;
   const keys=new Set();
-  const input={heading:0,throttle:0};
-  const directions={
-    KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0],
-    KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1]
-  };
-  for(const type of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend']){
-    canvas.addEventListener(type,event=>event.preventDefault(),{passive:false});
-  }
-  let pointer=null, ox=0, oy=0, dx=0, dy=0, enabled=true;
+  const sailControl=document.getElementById('sail-control');
+  const sails=[...sailControl.querySelectorAll('button')];
+  const buttons=['rudder-left','rudder-right'].map(id=>document.getElementById(id));
+  const held=new Map();
+  const input={throttle:0};
+  const left=['KeyA','ArrowLeft'], right=['KeyD','ArrowRight'];
+  const sailKeys={KeyW:-1,ArrowUp:-1,KeyS:1,ArrowDown:1};
+  const helm=()=>settings.controlMode==='helm';
+  const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+  let pointer=null, ox=0, oy=0, dx=0, dy=0, enabled=true, rudder=0, creaking=false;
+  let lastSail=SAIL.initial;
   stick.style.width=stick.style.height=`${UI.stick*2}px`;
+
+  function updateSails(){
+    for(const [index,button] of sails.entries()) button.setAttribute('aria-pressed',String(index===player.sail));
+  }
+  function setSail(index){
+    if(!enabled) return;
+    if(index!==SAIL.anchor) lastSail=index;
+    player.setSail(index);
+    updateSails();
+    onManualSail();
+    onSail();
+  }
+  for(const [index,button] of sails.entries()){
+    button.addEventListener('pointerdown',event=>event.preventDefault());
+    button.addEventListener('click',()=>setSail(index));
+  }
+  function positionWheel(x,y){
+    stick.style.left=`${x}px`;
+    stick.style.top=`${y}px`;
+  }
   function clear(){
     const old=pointer;
     pointer=null;
     dx=dy=0;
     stick.hidden=true;
     if(old!==null&&canvas.hasPointerCapture(old)) canvas.releasePointerCapture(old);
+  }
+  function reset(){
+    keys.clear();
+    held.clear();
+    for(const button of buttons) button.setAttribute('aria-pressed','false');
+    rudder=0;
+    creaking=false;
+    clear();
+  }
+  for(const type of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend']){
+    canvas.addEventListener(type,event=>event.preventDefault(),{passive:false});
   }
   canvas.addEventListener('pointerdown',event=>{
     if(!enabled||pointer!==null||event.button!==0) return;
@@ -29,45 +62,91 @@ export function createJoystick(canvas,stick,onSail,sensitivity=()=>1) {
     const point=toGamePoint(event.clientX,event.clientY);
     ox=point.x;
     oy=point.y;
-    stick.style.left=`${ox}px`;
-    stick.style.top=`${oy}px`;
+    positionWheel(ox,oy);
     grip.style.transform='';
     wheel.style.rotate='';
-    stick.hidden=false;
+    stick.hidden=helm();
   });
   canvas.addEventListener('pointermove',event=>{
     if(event.pointerId!==pointer) return;
     const point=toGamePoint(event.clientX,event.clientY);
     const x=point.x-ox,y=point.y-oy;
-    const norm=Math.max(UI.stick/sensitivity(),Math.hypot(x,y));
-    dx=x/norm;
+    const norm=Math.max(UI.stick/settings.sensitivity,Math.hypot(x,y));
+    dx=helm()?clamp(x*settings.sensitivity/H.dragPixels,-1,1):x/norm;
     dy=y/norm;
-    if(Math.hypot(dx,dy)>UI.deadzone) onSail();
-    if(x||y) wheel.style.rotate=`${Math.atan2(y,x)}rad`;
-    grip.style.transform=`translate(${dx*UI.stick}px,${dy*UI.stick}px)`;
+    if(Math.hypot(dx,helm()?0:dy)>UI.deadzone){onSteer();onSail();}
+    if(!helm()){
+      if(x||y) wheel.style.rotate=`${Math.atan2(y,x)}rad`;
+      grip.style.transform=`translate(${dx*UI.stick}px,${dy*UI.stick}px)`;
+    }
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,event=>{
     if(event.pointerId===pointer) clear();
   });
+  for(const [index,button] of buttons.entries()){
+    button.addEventListener('pointerdown',event=>{
+      if(!enabled||!helm()||event.button!==0) return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      held.set(event.pointerId,index);
+      button.setAttribute('aria-pressed','true');
+      onSteer();
+      onSail();
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type,event=>{
+      held.delete(event.pointerId);
+      button.setAttribute('aria-pressed',String([...held.values()].includes(index)));
+    });
+  }
   window.addEventListener('keydown',event=>{
-    if(!enabled||!directions[event.code]||event.target.matches?.('select,input,button')) return;
-    event.preventDefault();
-    keys.add(event.code);
-    onSail();
+    const {code}=event;
+    if(!enabled||event.altKey||event.ctrlKey||event.metaKey||event.target.matches?.('select,input,textarea,[contenteditable]')) return;
+    if(left.includes(code)||right.includes(code)){
+      event.preventDefault();
+      keys.add(code);
+      onSteer();
+      onSail();
+    } else if(code in sailKeys||/^Digit[1-4]$/.test(code)||code==='Space'){
+      event.preventDefault();
+      if(event.repeat) return;
+      if(code==='Space') setSail(player.sail===SAIL.anchor?lastSail:SAIL.anchor);
+      else if(code in sailKeys) setSail(clamp(player.sail+sailKeys[code],0,SAIL.anchor));
+      else setSail(Number(code.at(-1))-1);
+    }
   });
   window.addEventListener('keyup',event=>keys.delete(event.code));
-  window.addEventListener('blur',()=>{ keys.clear();clear(); });
+  window.addEventListener('blur',reset);
   return {
-    setEnabled(value){enabled=value;keys.clear();clear();},
-    read(){
-      let x=dx,y=dy;
-      if(pointer===null) {
-        x=y=0;
-        for(const code of keys){x+=directions[code][0];y+=directions[code][1];}
+    updateSails,
+    isSteering:()=>keys.size>0||held.size>0||Math.hypot(dx,helm()?0:dy)>UI.deadzone,
+    setEnabled(value){
+      enabled=value;
+      reset();
+      sailControl.hidden=!value;
+      for(const button of buttons) button.hidden=!value||!helm();
+      stick.toggleAttribute('data-helm',helm());
+      updateSails();
+    },
+    read(dt){
+      const pressed=[...held.values()];
+      const steerLeft=left.some(key=>keys.has(key))||pressed.includes(0);
+      const steerRight=right.some(key=>keys.has(key))||pressed.includes(1);
+      const steer=Number(steerLeft)-Number(steerRight);
+      rudder+=(clamp(steer-(helm()?dx:0),-1,1)-rudder)*(1-Math.exp(-H.rudderEase*dt));
+      input.anchored=player.sail===SAIL.anchor;
+      input.throttle=SAIL.speeds[player.sail];
+      input.heading=undefined;
+      input.rudder=rudder;
+      if(helm()){
+        stick.hidden=Math.abs(rudder)<H.wheelDead;
+        if(pointer===null) positionWheel(viewport.width/2,viewport.height*.72);
+        wheel.style.rotate=`${-rudder*H.wheelAngle}deg`;
+        if(Math.abs(rudder)>=H.creakAngle&&!creaking){sound('rudder_creak');creaking=true;}
+        else if(Math.abs(rudder)<H.wheelDead) creaking=false;
+      } else if(steer===0&&Math.hypot(dx,dy)>UI.deadzone){
+        input.heading=Math.atan2(dx,dy);
+        input.rudder=undefined;
       }
-      const magnitude=Math.hypot(x,y);
-      input.heading=Math.atan2(x,y);
-      input.throttle=Math.max(0,(Math.min(1,magnitude)-UI.deadzone)/(1-UI.deadzone));
       return input;
     }
   };

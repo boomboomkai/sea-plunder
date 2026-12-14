@@ -1,4 +1,4 @@
-import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY } from './config.js';
+import { SAVE, AUDIO, PLAYER, TUTORIAL, UI, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, PAINT } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
 
 export const validLevel=value=>Math.min(PLAYER.maxLevel,Math.max(1,Math.floor(Number(value)||1)));
@@ -10,13 +10,33 @@ const statKeys=['boarded','earned','sunk','monsters','pickup','unloadCrates','me
   'kraken','serpent','behemoth','dailyGold','flawless','bestWave'];
 const days=value=>Number.isSafeInteger(value)?value:-1;
 
+const cleanLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>validLevel(levels?.[i]));
+
 export function cleanSave(raw={}) {
-  const levels=Array.from({length:PLAYER.baseCosts.length},(_,i)=>validLevel(raw.levels?.[i]));
-  const limit=PLAYER.cargo+(levels[2]-1)*PLAYER.cargoStep;
+  const oldLevels=cleanLevels(raw.levels);
+  const oldTotal=oldLevels.reduce((sum,level)=>sum+level-1,0);
+  const oldTier=Number.isInteger(raw.tier)?Math.max(0,Math.min(LEGACY_SHIPS.length-1,raw.tier)):
+    PLAYER.tierLevels.filter(level=>oldTotal>=level).length;
+  const legacyShip=LEGACY_SHIPS[oldTier];
+  const fleet={};
+  for(const [id,spec] of Object.entries(FLEET)){
+    if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):spec.tier>FLEET[legacyShip].tier)) continue;
+    const record=raw.fleet?.[id];
+    fleet[id]={
+      levels:cleanLevels(raw.fleet?record?.levels:id===legacyShip?oldLevels:null),
+      paint:Object.fromEntries(Object.entries(PAINT).flatMap(([zone,{colors}])=>{
+        const swatch=record?.paint?.[zone];
+        return Number.isInteger(swatch)&&colors[swatch]?[[zone,swatch]]:[];
+      }))
+    };
+  }
+  const activeShip=raw.fleet?(Object.hasOwn(fleet,raw.activeShip)?raw.activeShip:'sloop'):legacyShip;
+  const levels=fleet[activeShip].levels;
+  const limit=FLEET[activeShip].cargo+(levels[2]-1)*PLAYER.cargoStep;
   const quest={...raw.quest,index:int(raw.quest?.index),progress:int(raw.quest?.progress)};
   if(raw.quest?.legacy) quest.legacy=Array.from({length:QUESTS.length},(_,i)=>int(raw.quest.legacy[i]));
   return {
-    ...raw, version:SAVE.version, gold:int(raw.gold), gems:int(raw.gems), levels,
+    ...raw, version:SAVE.version, gold:int(raw.gold), gems:int(raw.gems), fleet, activeShip, levels,
     cargo:Array.isArray(raw.cargo)?raw.cargo.slice(0,limit).map(int).filter(Boolean):[],
     unlocked:[raw.unlocked?.[0]===true,raw.unlocked?.[0]===true&&raw.unlocked?.[1]===true],
     quest,
@@ -37,6 +57,7 @@ export function cleanSave(raw={}) {
     },
     settings:{
       ...raw.settings,
+      controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,
       quality:['auto','high','low'].includes(raw.settings?.quality)?raw.settings.quality:SETTINGS.quality,
       sensitivity:Math.max(SETTINGS.minSensitivity,Math.min(SETTINGS.maxSensitivity,number(raw.settings?.sensitivity,SETTINGS.sensitivity))),
       shake:typeof raw.settings?.shake==='boolean'?raw.settings.shake:SETTINGS.shake,
@@ -71,14 +92,15 @@ export function loadSave() {
   try {
     const raw=JSON.parse(localStorage.getItem(SAVE.key));
     if(raw?.version===SAVE.version) return cleanSave(raw);
-    if(raw?.version===2) return cleanSave(raw);
+    if(raw?.version===2||raw?.version===3) return cleanSave(raw);
     if(raw?.version===1) return migrateV1(raw);
   } catch { /* Storage can be disabled or the record can be corrupt. */ }
   return null;
 }
 
 export function writeSave(state) {
-  try { localStorage.setItem(SAVE.key,JSON.stringify(state)); return true; }
+  const {levels,tier,...record}=state;
+  try { localStorage.setItem(SAVE.key,JSON.stringify(record)); return true; }
   catch { return false; }
 }
 

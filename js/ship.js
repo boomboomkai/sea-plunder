@@ -1,11 +1,56 @@
 import * as THREE from 'three';
-import { SHIP as S, WORLD, ENEMIES } from './config.js';
-import { buildShip,disposeShip,update } from './shipModel.js';
+import { SHIP as S, WORLD, ENEMIES, SAIL, HANDLING as H } from './config.js';
+import { buildShip,disposeShip,update,buildAnchor } from './shipModel.js';
 import { waveHeight } from './ocean.js';
 
 const { clamp }=THREE.MathUtils;
 const ease=(rate,dt)=>1-Math.exp(-rate*dt);
 export const angleDifference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+
+export function shipHandling(ship) {
+  const size=ship.length/H.referenceLength;
+  return {
+    turn:ship.stats.turn/size**H.turnSizePower,
+    radius:H.radius*size**H.radiusSizePower,
+    thrust:H.thrust/size**H.thrustSizePower
+  };
+}
+
+export function stepHandling(ship,input,dt) {
+  const {turn,radius,thrust}=shipHandling(ship);
+  const speed=Math.hypot(ship.vx,ship.vz), top=ship.stats.speed;
+  const anchored=input.anchored;
+  const efficiency=H.minSteer+(1-H.minSteer)*clamp(speed/(top*H.speedSteer),0,1);
+  const pivot=clamp(1-speed/(top*H.pivotSpeed),0,1);
+  const limit=Math.min(turn*efficiency,Math.max(turn*H.minSteer*pivot,speed/radius));
+  const error=input.heading===undefined?0:angleDifference(input.heading,ship.heading);
+  const rudder=input.rudder??clamp(error*H.headingResponse,-1,1);
+  const yaw=rudder*limit*(anchored?H.anchorSteer:1);
+  const previousHeading=ship.heading;
+  ship.heading+=yaw*dt;
+  if(input.rudder===undefined&&Math.abs(yaw*dt)>Math.abs(error)) ship.heading=previousHeading+error;
+
+  const sin=Math.sin(ship.heading), cos=Math.cos(ship.heading);
+  let forward=ship.vx*sin+ship.vz*cos, lateral=ship.vx*cos-ship.vz*sin;
+  const previousForward=forward;
+  if(anchored){
+    const brake=Math.exp(-H.anchorBrake*dt);
+    forward*=brake;
+    lateral*=brake;
+    if(Math.hypot(forward,lateral)<H.stopSpeed) forward=lateral=0;
+  } else {
+    const alignment=input.align?Math.max(H.enemyAlignFloor,Math.cos(error)):1;
+    const target=top*input.throttle*alignment*(input.boost??1)*(ship.speedFactor??1);
+    const drag=H.waterDrag/top;
+    forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*Math.max(0,target-forward))*dt;
+    lateral*=Math.exp(-H.lateralDrag*dt);
+  }
+  ship.vx=forward*sin+lateral*cos;
+  ship.vz=forward*cos-lateral*sin;
+  ship.x+=ship.vx*dt;
+  ship.z+=ship.vz*dt;
+  return {yaw:(ship.heading-previousHeading)/dt,turn,speed,acceleration:(forward-previousForward)/dt};
+}
 
 export class Ship {
   constructor(scene,{x,z,heading=0,tier=0,stats,style={},isPlayer=false}) {
@@ -18,11 +63,16 @@ export class Ship {
 
   reset(x,z,heading) {
     Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,lastDamageAt:-Infinity,regenerating:false,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
+    this.life=(this.life??0)+1;
+    this.sail??=SAIL.initial;
+    this.sailVisual=SAIL.cloth[this.sail];
+    this.anchorVisual=this.sail===SAIL.anchor?1:0;
     this.broadsides=[{ready:0,queue:null},{ready:0,queue:null}];
     this.root.visible=true;
   }
 
   setTier(tier) {
+    this.anchor?.dispose();
     if(this.model){
       this.root.remove(this.model);
       disposeShip(this.model);
@@ -51,28 +101,30 @@ export class Ship {
         material.depthWrite=false;
       }
     }
+    this.anchor=this.isPlayer?buildAnchor(this.model,length):null;
     this.model.scale.setScalar(this.style.scale??1);
     this.root.add(this.model);
   }
 
+  setSail(sail) {
+    if(sail===this.sail) return;
+    const old=this.sail;
+    this.sail=sail;
+    if(old===SAIL.anchor) this.onSailSound?.('anchor_raise');
+    if(sail===SAIL.anchor) this.onSailSound?.('anchor_drop');
+    this.onSailSound?.(sail<old?'sail_unfurl':'sail_furl');
+  }
+
   move(input,dt) {
-    if(this.deadAt!==null || this.disabled) return;
-    let turn=0;
-    if(input.throttle>S.steerDead || input.rotate){
-      const limit=this.stats.turn*dt;
-      turn=clamp(angleDifference(input.heading,this.heading),-limit,limit);
-      this.heading+=turn;
+    if(this.deadAt!==null || this.disabled || dt<=0) return;
+    if(!this.isPlayer){
+      const speed=input.throttle*(input.align?Math.max(H.enemyAlignFloor,Math.cos(angleDifference(input.heading,this.heading))):1);
+      const sail=SAIL.speeds.findIndex(setting=>speed>=setting);
+      this.setSail(sail);
     }
-    const throttle=(input.align?Math.max(0,Math.cos(angleDifference(input.heading,this.heading))):1)*input.throttle;
-    const oldForward=this.vx*Math.sin(this.heading)+this.vz*Math.cos(this.heading);
-    const drag=Math.exp(-S.coast*dt);
-    const push=(1-drag)*this.stats.speed*throttle*(input.boost??1)*(this.speedFactor??1);
-    this.vx=this.vx*drag+Math.sin(this.heading)*push;
-    this.vz=this.vz*drag+Math.cos(this.heading)*push;
-    this.x+=this.vx*dt;
-    this.z+=this.vz*dt;
-    this.roll=THREE.MathUtils.lerp(this.roll,-turn/dt/this.stats.turn*S.turnLean,ease(S.poseEase,dt));
-    this.pitch=THREE.MathUtils.lerp(this.pitch,-(throttle-oldForward/this.stats.speed)*S.pitch,ease(S.poseEase,dt));
+    const {yaw,turn,speed,acceleration}=stepHandling(this,input,dt);
+    this.roll=THREE.MathUtils.lerp(this.roll,-yaw/turn*clamp(speed/this.stats.speed,0,1)*S.turnLean,ease(S.poseEase,dt));
+    this.pitch=THREE.MathUtils.lerp(this.pitch,-clamp(acceleration/this.stats.speed,-1,1)*S.pitch,ease(S.poseEase,dt));
   }
 
   render(t,dt,visible) {
@@ -86,11 +138,16 @@ export class Ship {
     const noseX=Math.sin(this.heading)*this.length*.37, noseZ=Math.cos(this.heading)*this.length*.37;
     const swellPitch=(waveHeight(this.x+noseX,this.z+noseZ,t)-y)/(this.length*.37);
     this.model.rotation.set(this.pitch-swellPitch+sinking*.55,0,this.roll+this.kick+Math.sin(t*2.4+this.x)*S.sway+sinking*.65);
-    update(this.model,t);
+    const sailTarget=this.disabled||this.deadAt!==null?SAIL.cloth[SAIL.anchor]:SAIL.cloth[this.sail];
+    this.sailVisual=THREE.MathUtils.lerp(this.sailVisual,sailTarget,ease(SAIL.animation,dt));
+    this.anchorVisual=THREE.MathUtils.lerp(this.anchorVisual,Number(this.sail===SAIL.anchor),ease(SAIL.animation,dt));
+    update(this.model,t,this.sailVisual);
+    this.anchor?.update(this.anchorVisual);
   }
 
   dispose(){
     this.scene.remove(this.root);
+    this.anchor?.dispose();
     disposeShip(this.model);
     for(const material of this.tintMaterials) material.dispose();
   }

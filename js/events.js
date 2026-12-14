@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EVENTS as E, EVENT_KEYS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
+import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
 import { totalLevel } from './economy.js';
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
@@ -137,7 +137,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   }
   root.visible=false;
 
+  let siteId=0;
   function form(next,t){
+    if(key!==next) siteId++;
     key=next;
     rotateAt=t+E.rotation;
     root.visible=!!next;
@@ -179,6 +181,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     fx.sound('enrage');
     if(name==='armada'){
       const boss=shipAt({x:s.x,z:s.z},s,true,s.size,s.boss);
+      boss.boss=true;
       fight.boss=boss;
       for(let i=0;i<s.escorts.count;i++) fight.adds.push(shipAt(polar(s,i*TAU/s.escorts.count+.4,E.formation),s.escorts,true,1,'護衛幽靈艦'));
       Object.defineProperty(boss,'damageMultiplier',{get:()=>fight?.adds.some(alive)?s.shield:1});
@@ -336,8 +339,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     const d=distance(player,s);
     if(d<s.pullRadius&&d>0){
       const pull=lerp(s.pull[1],s.pull[0],d/s.pullRadius)*dt/d;
-      player.vx+=(s.x-player.x)*pull;
-      player.vz+=(s.z-player.z)*pull;
+      const current=player.sail===SAIL.anchor?pull*HANDLING.anchoredCurrent:pull;
+      player.vx+=(s.x-player.x)*current;
+      player.vz+=(s.z-player.z)*current;
     }
     if(t>=fight.attack){
       fight.attack=t+s.lightning.recast;
@@ -504,6 +508,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       return waterStorm;
     },
     site:()=>key?E[key]:null,
+    siteIdentity:()=>key?{id:siteId,x:E[key].x,z:E[key].z}:null,
     state(t){
       return {
         ...hud(t),status:fight?'active':key?'forming':'idle',site:key?{x:E[key].x,z:E[key].z,name:E[key].name}:null,

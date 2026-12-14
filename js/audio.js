@@ -187,7 +187,7 @@ export function createAudio(settings,{studioSplash=false}={}) {
     ocean.start();
     lfo.start();
     for(const name of Object.keys(beds)) loadAmbience(name);
-    for(const name of Object.keys(A.sounds)) loadSample(name);
+    for(const name of [...Object.keys(A.sounds),...A.optionalSamples]) loadSample(name);
     for(const key of ['title','sail','boss','event','victory']){
       fetch(`assets/music/${key==='victory'?'jingle_victory':'bgm_'+key}.mp3`).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
         .then(data=>data&&ctx.decodeAudioData(data)).then(buffer=>{if(buffer){tracks[key]=buffer;if(key!=='victory') applyTrack();}}).catch(()=>{});

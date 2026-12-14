@@ -19,7 +19,8 @@ export function createQuests(data,onReward) {
     for(let i=0;i<=QUESTS.length;i++){
       const [title,key,goal,gold,gems]=definition();
       if(key==='galleon'&&!data.unlocked[1]) return;
-      if(key==='total') quest.progress=totalLevel(data.levels);
+      if(key.startsWith('ship:')) quest.progress=Number(Object.hasOwn(data.fleet,key.slice(5)));
+      else if(key==='total') quest.progress=totalLevel(data.levels);
       else if(key==='cannon') quest.progress=data.levels[1];
       else if(key==='cargo') quest.progress=data.levels[2];
       else if(key==='gate') quest.progress=data.unlocked[goal-1]?goal:0;
