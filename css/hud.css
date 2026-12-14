@@ -100,10 +100,14 @@
     --safe-bottom: calc(env(safe-area-inset-left) + var(--edge));
     --safe-left: calc(env(safe-area-inset-top) + var(--edge));
   }
-  @supports (width: 100dvh) {
+  @supports (width: 100lvh) {
+    /* Cover the whole screen, including the strip behind Safari's toolbar (blue band otherwise);
+       keep HUD out of that strip by widening the right-hand safe inset. */
     #game-surface {
-      --layout-width: 100dvh;
+      width: 100lvh;
+      --layout-width: 100lvh;
       --layout-height: 100dvw;
+      --safe-right: calc(env(safe-area-inset-bottom) + var(--edge) + (100lvh - 100dvh));
     }
   }
 }
@@ -1590,3 +1594,5 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 #context-hud > .port-card :is(strong, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #context-hud > .port-card small { color: #7a4a1c; }
 #context-hud > .port-card button { min-width: calc(84px * var(--ui-scale)); min-height: calc(38px * var(--ui-scale)); white-space: nowrap; }
+
+body:has(#studio-splash) { background: #0e0b10; }
