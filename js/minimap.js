@@ -1,4 +1,6 @@
-import { ENDLESS_SEA, ENEMIES, PORT, TAU, WORLD } from './config.js';
+import { ENDLESS_SEA, ENEMIES, PORT, TAU, WORLD, unlockedZoneIndex } from './config.js';
+
+const islands=[WORLD.home,...WORLD.islands];
 
 export function createMinimap(button,{player,data,ships,escorts,monsters,events,endless,gates,economy,navigation,exploration}){
   const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d');
@@ -48,7 +50,7 @@ export function createMinimap(button,{player,data,ships,escorts,monsters,events,
       ctx.fillRect(0,0,size,size);
       ctx.lineWidth=1;
 
-      for(const [worldX,worldZ,r] of [WORLD.home,...WORLD.islands]){
+      for(const [worldX,worldZ,r] of islands){
         circle(x(worldX),y(worldZ),r*scale);
         ctx.fillStyle='#72986c';
         ctx.fill();
@@ -61,7 +63,7 @@ export function createMinimap(button,{player,data,ships,escorts,monsters,events,
         for(const actor of endless.ships) if(actor.deadAt===null) dot(actor,2,'#ff6f67');
         for(const actor of endless.monsters) if(actor.deadAt===null) dot(actor,2.5,'#df94ff');
       }else{
-        const radius=ENEMIES.zones[data.unlocked.filter(Boolean).length].max;
+        const radius=ENEMIES.zones[unlockedZoneIndex(data.unlocked)].max;
         if(radius<WORLD.edge){
           ctx.beginPath();
           ctx.rect(0,0,size,size);

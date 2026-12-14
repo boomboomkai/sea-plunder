@@ -11,7 +11,7 @@ export const WORLD = {
   colors: { sand:0xf8ce7b, wet:0xeab774, grass:0x7ec171, rock:0x7d9b9d, bark:0x926041, leaf:0x258f70, lightLeaf:0x59bd70, dock:0xb77c52, wall:0xffe1a4, roof:0xb15340, white:0xfff1d4, gold:0xffcf63 }
 };
 export const PLAYER = { hpGrowth:1.18, damage:10, damageGrowth:1.15, speed:9, speedStep:.6, cargoStep:6, costGrowth:1.45, baseCosts:[50,60,40,45], maxLevel:5, tierLevels:[5,10,15,40], costPivot:14, lateCostGrowth:1.30, cooldown:1.6 };
-export const SHIP = { turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, hitFlash:.12, hitFlashGap:.06, hitTint:0xff9b69, hitTintMax:.22, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
+export const SHIP = { turnLean:.23, pitch:.12, poseEase:6, bounce:.38, separation:.035, collisionPasses:3, recoil:.26, recoilDecay:4, sink:2.4, sinkDepth:5, sway:.055, tiers:[[4.1,1.66,1,1],[5,1.95,1,2],[6.14,2.32,2,3],[7.55,2.78,3,4],[9.4,3.5,3,4]], flagshipSail:0x85182d, flagshipAccent:0xffd675, hull:0x835034, upper:0xba7846, deck:0xdca76b, trim:0x483235, gold:0xf4bb56, iron:0x292b35, canvas:0xffecd0, red:0xc84c42, black:0x422d3c, sailGrid:[9,7], flagGrid:[9,5], sailBend:.24, sailMotion:.075, flagMotion:.14 };
 export const FLEET = {
   sloop:{name:'輕型單桅帆船',tier:0,plan:'sloop',hp:100,cargo:20,speed:9,turn:1.6,guns:1,gold:0,duplicateGold:150,gems:0,quest:0,zone:0},
   schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
@@ -70,8 +70,14 @@ export const AIM = {
   damageSmall:1.18, damageElite:1.12, circleSegments:32, circleHeight:.15
 };
 export const COMBAT = { range:26, armorFloor:.2, halfAngle:35*Math.PI/180, gunDelay:.08, arcSegments:34, fanHeight:.13, fanOpacity:.15, activeOpacity:.32, neutral:0xe5fff7, active:0xff6457, flightSpeed:30, minFlight:.24, minApex:1, apexRatio:.15, overshoot:1.2, ballRadius:.15, hitHeight:2.15, muzzleHeight:.86, smokeStep:.065, warningColor:0xff4848, warningOpacity:.55, warningDim:.45, warningPulses:2, impactSmokeGuns:4, balanceHitChance:.75 };
+export function unlockedZoneIndex(unlocked) {
+  let index=0;
+  for(const gate of unlocked) if(gate) index++;
+  return index;
+}
+
 export const ENEMIES = {
-  cripple:.2, respawn:25, patrol:16, waypointRadius:3, distanceBand:2, broadsideSpeed:.40, avoidance:9, avoidanceStrength:2.6, stopTurn:.095, labelRange:49, healthSegments:8, modeTick:.65, spawnTries:160, clearance:9, fireInterval:.16, sloopGunLevel:7,
+  cripple:.2, respawn:25, patrol:16, waypointRadius:3, distanceBand:2, broadsideSpeed:.40, avoidance:9, avoidanceStrength:2.6, labelRange:49, healthSegments:8, modeTick:.65, spawnTries:160, clearance:9, fireInterval:.16, sloopGunLevel:7,
   zones:[{min:60,max:180,ships:{merchant:8}},{min:180,max:320,ships:{sloop:5,merchant:2}},{min:320,max:450,ships:{galleon:2,sloop:1}}],
   gates:[[500,0],[3000,10]],
   types:{
@@ -108,11 +114,10 @@ export const PORT = {
   speed:1.4, unloadStep:.07, flight:.63, arc:8,
   pickup:2.05, crateRespawn:40, chestRespawn:90, barrelValue:6,
   chestValue:15, chestUnits:3, chestGems:1, caution:.7, fullRepeat:3,
-  crateLife:180, crateScatter:3.7, sparkleStep:.7, victoryDelay:1.6,
-  tutorialSail:1.3
+  crateLife:180, crateScatter:3.7, sparkleStep:.7, victoryDelay:1.6
 };
 export const BOARD = {
-  time:1.5, slowTime:.35, slowScale:.4, zoomTime:.42, zoom:.12, drain:2, timeout:30, salvage:.4, margin:4.25,
+  time:1.5, slowTime:.35, slowScale:.4, drain:2, timeout:30, salvage:.4, margin:4.25,
   segments:48, ribbon:.31, height:.2, ropes:3, ropeSegments:16, sag:.8,
   pirates:5, jump:.92, apex:2.5, coinCount:18, coinFlight:.78,
   coinArc:5.5, sinkBeat:.19
@@ -126,7 +131,7 @@ export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2
 export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
 export const SAVE = { key:'seaPlunder.v1', version:10, interval:5 };
-export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, hurt:.36, debugScale:20, introHint:8, rewardFlight:.62, steps:20, zoom:.19, thudMin:1.6, thudMax:8 };
+export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, debugScale:20, introHint:8, rewardFlight:.62, steps:20, thudMin:1.6, thudMax:8 };
 export const CHAPTERS = [
   [5,'第一章　初出茅廬'],[10,'第二章　海域擴張與海怪初探'],
   [15,'第三章　深海霸主與戰艦'],[20,'第四章　傳說考驗與終局事件']

@@ -48,7 +48,7 @@ function migrateEquipment(id,source){
 
 export function cleanSave(raw={}) {
   const upgrading=raw.version<6||raw.version===undefined;
-  const instances=[7,8,SAVE.version].includes(raw.version);
+  const instances=[7,8,9,SAVE.version].includes(raw.version);
   const oldLevels=legacyLevels(raw.levels);
   const oldTotal=oldLevels.reduce((sum,level)=>sum+level-1,0);
   const oldTier=Number.isInteger(raw.tier)?Math.max(0,Math.min(LEGACY_SHIPS.length-1,raw.tier)):

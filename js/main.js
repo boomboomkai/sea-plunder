@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, WATER, WORLD, PLAYER, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR } from './config.js';
+import { VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
@@ -68,6 +68,7 @@ const player=new Ship(scene,{x:WORLD.start[0],z:WORLD.start[1],heading:WORLD.sta
   style:{...trophyStyle(data.eventClears),plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)},isPlayer:true});
 player.instance=data.fleet[data.activeInstanceId];
 const vfx=createVfx(scene,overlay,feel);
+const renderShipDamage=vfx.shipDamage.bind(vfx);
 const enemies=createEnemies(scene,overlay,player,collisionCircles,vfx,data.unlocked);
 const ships=[player,...enemies.ships];
 const combatShips=[],extraTargets=[],fleetTargets=[];
@@ -317,7 +318,7 @@ const pilot=createAutopilot({
       return candidates.find(actor=>targetIds.get(actor)===id&&actor.life===life&&actor.deadAt===null);
     }};
   },
-  boundary:()=>ENEMIES.zones[data.unlocked.filter(Boolean).length].max,
+  boundary:()=>ENEMIES.zones[unlockedZoneIndex(data.unlocked)].max,
   unloaded:()=>!economy.hasCargo(),
   setSail(sail){player.setSail(sail);joystick.updateSails();},
   sound:audio.play
@@ -540,7 +541,7 @@ function simulate(dt){
   events.step(now,dt);
   if(debugEvent&&!events.state(now).boss) debugEvent=false;
   if(!endless.active) boarding.step(now,dt);
-  economy.step(now,dt);
+  economy.step(now);
   endless.step(now);
   if(data.tutorial===TUTORIAL.combat||data.tutorial===TUTORIAL.board){
     const disabled=tutorial.merchant(true);
@@ -618,7 +619,7 @@ function frame(stamp){
     }
   }
   positionCamera(title?real:dt,real);
-  fleet.render(now,seaTime,dt,weather.night,(ship,t)=>vfx.shipDamage(ship,t));
+  fleet.render(now,seaTime,dt,weather.night,renderShipDamage);
   if(!title&&player.root.visible) vfx.shipDamage(player,now);
   const nearHarbor=inHarbor(player)||Math.hypot(player.x,player.z)<ENEMIES.zones[0].min+WEATHER.harborPadding;
   audio.setAmbience(special?'storm':nearHarbor?'harbor':weather.wet?'storm':'sea');

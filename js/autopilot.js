@@ -1,5 +1,5 @@
 import { AUTOPILOT as A, HANDLING, PORT, SAIL, WORLD } from './config.js';
-import { distance } from './math.js';
+import { bearing, angleDifference, distance } from './math.js';
 
 const home={x:PORT.unload[0],z:PORT.unload[1]};
 
@@ -159,8 +159,8 @@ export function createAutopilot({player,circles,quest,target,event,unloaded,setS
         arrive();
         return null;
       }
-      const heading=Math.atan2(next.x-player.x,next.z-player.z);
-      const error=Math.abs(Math.atan2(Math.sin(heading-player.heading),Math.cos(heading-player.heading)));
+      const heading=bearing(player,next);
+      const error=Math.abs(angleDifference(heading,player.heading));
       const tight=error>A.turnSlow||trip.route.length>1&&remaining<A.tightDistance||
         circles.some(circle=>distance(player,circle)<circle.r+player.radius+A.tightDistance)||
         distance(player,goal)<arrival+A.tightDistance+speed/HANDLING.anchorBrake;

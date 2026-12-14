@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PORT, NAV, ENEMIES, QUESTS } from './config.js';
 import { spriteIcon } from './vfx.js';
+import { distance } from './math.js';
 import { viewport, toGamePoint } from './viewport.js';
 
 export function createNavigation(layer,bounds,player,brains,quests,gates,economy,data,monsters=[],eventSite=()=>null) {
@@ -23,9 +24,9 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   let tick=-Infinity,left,right,top,bottom,questTarget=null;
   // HUD pieces the edge arrows must never cover.
   const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#tutorial-pop';
-  let obstacles=[];
+  const obstacles=[];
   function measureObstacles(){
-    obstacles=[];
+    obstacles.length=0;
     for(const element of document.querySelectorAll(blockers)){
       if(element.hidden||!element.getClientRects().length) continue;
       const r=element.getBoundingClientRect();
@@ -58,7 +59,6 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     point.set(x,NAV.labelHeight,z).project(camera);
     return point.z>=-1&&point.z<=1&&Math.abs(point.x)<1&&Math.abs(point.y)<1;
   }
-  const distance=target=>Math.hypot(target.x-player.x,target.z-player.z);
   function display(marker,target,color,camera,label,showLabel=false){
     marker.node.hidden=!target||visible(camera,target.x,target.z);
     if(marker.node.hidden) return;
@@ -78,7 +78,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     if(marker.node.dataset.color!==color){
       marker.label.firstElementChild.firstElementChild.setAttribute('href','#sp-'+{green:'anchor',red:'skull',gold:'coin',purple:'flag'}[color]);
     }
-    marker.label.lastElementChild.textContent=`${showLabel?label+'・':''}${Math.round(distance(target))} 公尺`;
+    marker.label.lastElementChild.textContent=`${showLabel?label+'・':''}${Math.round(distance(target,player))} 公尺`;
     const labelInset=Math.max(0,marker.node.offsetWidth/2-NAV.offset);
     const placed=avoid(THREE.MathUtils.clamp(x,left+labelInset,right-labelInset),THREE.MathUtils.clamp(y,top,bottom),
       Math.max(NAV.offset,marker.node.offsetWidth/2),Math.max(NAV.offset,marker.node.offsetHeight/2),cx,cy);
@@ -112,7 +112,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       else if(key==='pickup'||key==='barrel'||key==='chest'){
         for(const site of economy.chestSites){
           if(site.ready>t||(key!=='pickup'&&(key==='chest')!==(site.type==='chest'))) continue;
-          const {position}=site.group,d=distance(position);
+          const {position}=site.group,d=distance(position,player);
           if(d<questRange){questRange=d;questTarget=position;}
         }
       }
@@ -121,7 +121,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       for(const ai of brains){
         const {ship,type}=ai;
         if(ship.deadAt!==null) continue;
-        const d=distance(ship),accessible=data.unlocked[1]||ai.zone.max<=(data.unlocked[0]?ENEMIES.zones[1].max:ENEMIES.zones[0].max);
+        const d=distance(ship,player),accessible=data.unlocked[1]||ai.zone.max<=(data.unlocked[0]?ENEMIES.zones[1].max:ENEMIES.zones[0].max);
         if(type==='boss'){boss=ship;continue;}
         if(!goHome&&target===undefined&&accessible&&type===key&&d<questRange){questRange=d;questTarget=ship;}
         if(visible(camera,ship.x,ship.z)) continue;
@@ -139,14 +139,16 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       for(const actor of monsters){
         if(actor.event) continue;
         if(actor.deadAt!==null||(!actor.debug&&!data.unlocked[actor.zoneIndex-1])) continue;
-        const d=distance(actor);
+        const d=distance(actor,player);
         if(!goHome&&(key==='monster:zone3'?actor.zoneIndex===2:key==='monster'&&(data.quest.index>=QUESTS.length||actor.type!=='behemoth'))&&d<questRange){
           questRange=d;questTarget=actor;
         }
         if(d<NAV.range&&d<monsterRange&&!visible(camera,actor.x,actor.z)){monster=actor;monsterRange=d;}
       }
-      const recovery=economy.recoveryCrates.reduce((closest,crate)=>
-        !closest||distance(crate)<distance(closest)?crate:closest,null);
+      let recovery=null;
+      for(const crate of economy.floatingCrates){
+        if(crate.recovery&&(!recovery||distance(crate,player)<distance(recovery,player))) recovery=crate;
+      }
       const site=eventSite();
       display(markers.at(-1),site,'purple',camera,site?.name??'',true);
       display(markers[0],boss,'red',camera,'黑潮女王號',true);

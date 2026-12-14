@@ -4,10 +4,8 @@ import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
 import { screenPosition } from './vfx.js';
 import { labelFor } from './enemies.js';
-import { distance } from './math.js';
+import { bearing, distance, randomInt } from './math.js';
 
-const randomInt=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
-const angleTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const {clamp,lerp}=THREE.MathUtils;
 
 export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
@@ -174,7 +172,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
   function move(actor,heading,speed,dt,avoid=true){
     const travel=speed*dt;
     actor.vx=actor.vz=0;
-    const start=angleTo(actor,actor.home);
+    const start=bearing(actor,actor.home);
     const angles=avoid?[heading,heading+Math.PI/3,heading-Math.PI/3,start]:[heading];
     for(const a of angles){
       const vx=Math.sin(a)*speed,vz=Math.cos(a)*speed;
@@ -186,7 +184,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     return false;
   }
   function aim(arm,actor){
-    const a=angleTo(arm,player),r=Math.min(distance(arm,player),arm.reach);
+    const a=bearing(arm,player),r=Math.min(distance(arm,player),arm.reach);
     const x=arm.x+Math.sin(a)*r,z=arm.z+Math.cos(a)*r;
     return deep(actor.zoneIndex,x,z)?{x,z}:{x:arm.x,z:arm.z};
   }
@@ -242,7 +240,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
       actor.phase='idle';
       actor.damageMultiplier=1;
     }
-    const toward=angleTo(actor,player),r=distance(player,actor);
+    const toward=bearing(actor,player),r=distance(player,actor);
     if(engaged&&t>=actor.nextAttack){
       const dx=Math.sin(toward),dz=Math.cos(toward);
       let clear=true;
@@ -256,7 +254,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
         return;
       }
     }
-    const heading=engaged?toward+Math.PI/2-clamp((r-M.orbitRange)/M.orbitRange,-1,1):angleTo(actor,actor.home);
+    const heading=engaged?toward+Math.PI/2-clamp((r-M.orbitRange)/M.orbitRange,-1,1):bearing(actor,actor.home);
     if(engaged||distance(actor,actor.home)>spec.radius) move(actor,heading,spec.speed,dt);
     else actor.vx=actor.vz=0;
   }
@@ -299,13 +297,13 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
         if(count===M.small.count) break;
       }
     }
-    if(engaged&&distance(actor,player)>spec.radius+player.radius) move(actor,angleTo(actor,player),spec.speed,dt);
-    else if(!engaged&&distance(actor,actor.home)>spec.radius) move(actor,angleTo(actor,actor.home),spec.speed,dt);
+    if(engaged&&distance(actor,player)>spec.radius+player.radius) move(actor,bearing(actor,player),spec.speed,dt);
+    else if(!engaged&&distance(actor,actor.home)>spec.radius) move(actor,bearing(actor,actor.home),spec.speed,dt);
     else actor.vx=actor.vz=0;
     stepArms(actor,t,engaged);
   }
 
-  function label(part,t,camera,y){
+  function label(part,camera,y){
     const {el,segments}=part.label;
     const p=!part.disabled&&part.deadAt===null&&(part.type!=='tentacle'||part.hp<part.stats.hp)&&distance(part,player)<E.labelRange&&screenPosition(camera,part.x,y,part.z);
     el.hidden=!p;
@@ -344,7 +342,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
           taper*.44,taper*.34,taper*.44);
         px=x;py=y;pz=z;
       }
-      label(arm,t,camera,base+height);
+      label(arm,camera,base+height);
       if(arm.warning) paintRing(strike.x,strike.z,K.slamRadius,t,0xff4848);
       const age=t-arm.ripple;
       if(age<M.rippleTime) paintRing(strike.x,strike.z,K.slamRadius*lerp(1,M.rippleScale,age/M.rippleTime),t,0xa1f5ff);
@@ -415,7 +413,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
         paintRing(lava.x,lava.z,spec.lavaRadius,t,0xff4848);
       }
     }
-    label(actor,t,camera,y+(type==='behemoth'?4.4:type==='kraken'?4.9:2.7));
+    label(actor,camera,y+(type==='behemoth'?4.4:type==='kraken'?4.9:2.7));
   }
   return {
     actors,targets,

@@ -1,5 +1,5 @@
 import { FLEET_ORDERS, FLEET_FOLLOW as F, WORLD } from './config.js';
-import { distance, clamp } from './math.js';
+import { bearing, distance, clamp } from './math.js';
 
 const C=FLEET_ORDERS;
 
@@ -74,7 +74,7 @@ export function moveEscort(ship,leader,slot,formation,target,hold,pilot,t,dt,cir
   Object.assign(goal,salvage??position);
   if(target){
     const side=slot%2===0?-1:1;
-    const angle=Math.atan2(leader.x-target.x,leader.z-target.z)+side*(1+Math.floor(slot/2))*C.flankAngle;
+    const angle=bearing(target,leader)+side*(1+Math.floor(slot/2))*C.flankAngle;
     goal.x=target.x+Math.sin(angle)*C.flankRadius;
     goal.z=target.z+Math.cos(angle)*C.flankRadius;
   }
@@ -95,7 +95,7 @@ export function moveEscort(ship,leader,slot,formation,target,hold,pilot,t,dt,cir
   if(following&&hold&&gap<F.catchupEnd) x=z=0;
   if(target&&gap<C.arrival){
     const side=slot%2===0?-1:1;
-    const toward=Math.atan2(target.x-ship.x,target.z-ship.z);
+    const toward=bearing(ship,target);
     const tangent=toward-side*(Math.PI/2-clamp((distance(ship,target)-C.flankRadius)/C.arrival,-.65,.65));
     x=Math.sin(tangent)*C.attackSpeed;z=Math.cos(tangent)*C.attackSpeed;
   }

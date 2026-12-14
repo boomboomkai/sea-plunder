@@ -1,4 +1,4 @@
-import { ENEMIES, PORT, WORLD } from './config.js';
+import { ENEMIES, PORT, WORLD, unlockedZoneIndex } from './config.js';
 import { toGamePoint } from './viewport.js';
 import { WIDTH, HEIGHT, FIELD, INK, RED, sx, sy, x, y, layer, stroke, icon, cloudTexture, parchment } from './chart-art.js';
 import { clamp } from './math.js';
@@ -142,7 +142,7 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
       ((1-view.zoom)*width/2+view.x)*w/width,((1-view.zoom)*height/2+view.y)*h/height);
     ctx.drawImage(paper,0,0);
     drawFog(ctx,reduced.matches?0:(stamp/140000)%1);
-    lockedWash(ctx,ENEMIES.zones[data.unlocked.filter(Boolean).length]?.max??WORLD.edge);
+    lockedWash(ctx,ENEMIES.zones[unlockedZoneIndex(data.unlocked)]?.max??WORLD.edge);
 
     ctx.lineJoin='round';
     ctx.lineCap='round';

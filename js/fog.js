@@ -2,7 +2,7 @@
 // One ring of fog starts at the edge of the last unlocked zone; when a gate
 // opens, its inner edge rolls outward to the next zone boundary.
 import * as THREE from 'three';
-import { ENEMIES, WORLD } from './config.js';
+import { ENEMIES, WORLD, unlockedZoneIndex } from './config.js';
 
 const FOG = { height: [2.2, 6.5], soft: 26, speed: .35, ease: .9, color: 0xd4d8da, dark: 0x7d868b, opacity: [.9, .6] };
 
@@ -36,7 +36,7 @@ void main(){
 
 export function createFog(scene, data) {
   const target = () => {
-    const open = data.unlocked.filter(Boolean).length;
+    const open = unlockedZoneIndex(data.unlocked);
     return open < ENEMIES.gates.length ? ENEMIES.zones[open].max : WORLD.edge + 120;
   };
   let inner = target();

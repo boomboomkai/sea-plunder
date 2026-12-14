@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { COMBAT as C, SHIP, FX, FEEL, AIM, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
-import { angleDifference } from './ship.js';
+import { angleDifference } from './math.js';
 import { gunPosition } from './shipModel.js';
 
 const sides=[-1,1];

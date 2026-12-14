@@ -7,9 +7,8 @@ import { waveHeight } from './ocean.js';
 import { labelFor } from './enemies.js';
 import { screenPosition } from './vfx.js';
 import { createSovereign } from './sovereignVisual.js';
-import { distance } from './math.js';
+import { bearing, distance } from './math.js';
 
-const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const polar=(p,a,r)=>({x:p.x+Math.sin(a)*r,z:p.z+Math.cos(a)*r});
 const {clamp,lerp}=THREE.MathUtils;
 

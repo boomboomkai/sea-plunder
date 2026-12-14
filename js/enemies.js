@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { ENEMIES as E, TAU, WORLD, VIEW, SHIP, BOARD, GATES, HANDLING as H, FLEET_ORDERS as F } from './config.js';
 import { inHarbor } from "./economy.js";
-import { Ship,angleDifference } from './ship.js';
+import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { createFormationPilot,formationSlot,placeEscort,moveEscort } from './formation.js';
 import { screenPosition, spriteIcon } from './vfx.js';
-import { distance } from './math.js';
+import { bearing, angleDifference, distance, randomInt } from './math.js';
 
 const {clamp}=THREE.MathUtils;
-const randomInt=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
 
 function pickSpawn(zone,circles,ships) {
   let best=null,bestClearance=-Infinity;
@@ -213,7 +212,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
           continue;
         }
         let heading,throttle=.61,boost=1;
-        const toward=Math.atan2(player.x-ship.x,player.z-ship.z);
+        const toward=bearing(ship,player);
         if(type==='merchant'&&t<ship.fleeUntil&&player.deadAt===null) {
           heading=toward+Math.PI;
           throttle=1;
@@ -240,7 +239,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
               ai.waypoint=chooseWaypoint(ship,ai,circles);
               ai.nextWaypoint=t+E.modeTick;
             }
-            heading=Math.atan2(ai.waypoint.x-ship.x,ai.waypoint.z-ship.z);
+            heading=bearing(ship,ai.waypoint);
           }
         }
         const radial=Math.hypot(ship.x,ship.z);

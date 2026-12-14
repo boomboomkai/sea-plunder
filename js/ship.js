@@ -3,10 +3,10 @@ import { SHIP as S, WORLD, ENEMIES, SAIL, HANDLING as H, REPAIR } from './config
 import { buildShip,disposeShip,update,buildAnchor } from './shipModel.js';
 import { fleetClearance } from './formation.js';
 import { waveHeight } from './ocean.js';
+import { angleDifference } from './math.js';
 
 const { clamp }=THREE.MathUtils;
 const ease=(rate,dt)=>1-Math.exp(-rate*dt);
-export const angleDifference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 
 export function shipHandling(ship) {
   const size=ship.length/H.referenceLength;

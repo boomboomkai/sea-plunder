@@ -56,7 +56,7 @@ export function createShipyard(data,actions,fleet,onSelection){
     const radius=shipHandling({stats,length:SHIP.tiers[spec.tier][0]}).radius;
     const values=[['耐久','hp'],['單發傷害','damage'],['貨艙','cargo'],['航速','speed']];
     const unlocked=shipUnlocked(data,spec), atYard=actions.atYard(), active=!!record&&data.activeInstanceId===selected;
-    const fits=data.cargo.length+actions.pendingCargo.length<=stats.cargo;
+    const fits=data.cargo.length+actions.pendingCargoCount<=stats.cargo;
     const gold=actions.shipPrice(id);
     const affordable=data.gold>=gold&&data.gems>=spec.gems;
     const price=gold?`${money.format(gold)} 金幣${spec.gems?` ＋ ${spec.gems} 寶石`:''}`:'初始船艦';

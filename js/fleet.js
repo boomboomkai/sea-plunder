@@ -7,10 +7,12 @@ import { screenPosition } from './vfx.js';
 import { createFormationPilot,formationSlot,moveEscort,placeEscort,selectFleetTarget } from './formation.js';
 
 export function createFleet(scene,overlay,player,data,circles,camera,actions,economy){
-  const ships=[],records=new Map();
+  const ships=[],records=new Map(),eligible=new Set();
   const origin={x:WORLD.start[0],z:WORLD.start[1]};
   const visible=(x,z)=>!!screenPosition(camera,x,1,z);
   const accessible=actor=>actor.debug||actor.zoneIndex===0||data.unlocked[actor.zoneIndex-1];
+  const engaged=(ship,target,range)=>target?.deadAt===null&&!target.disabled&&
+    distance(data.fleetTactic==='free'?ship:player,target)<=range;
   let dirty=true,decision=0,protectedMode=false;
   function sync(){
     if(!dirty) return;
@@ -96,10 +98,8 @@ export function createFleet(scene,overlay,player,data,circles,camera,actions,eco
     step(t,dt,allShips,targets,recent,protect){
       const decide=t>=decision||protect!==protectedMode;
       if(decide){decision=t+C.tick;protectedMode=protect;}
-      const eligible=new Set();
+      eligible.clear();
       const range=protect?C.protectRange:C.search;
-      const engaged=(ship,target)=>target?.deadAt===null&&!target.disabled&&
-        distance(data.fleetTactic==='free'?ship:player,target)<=range;
       for(const record of records.values()){
         const {ship,pilot,slot}=record;
         let joined=false;
@@ -116,7 +116,7 @@ export function createFleet(scene,overlay,player,data,circles,camera,actions,eco
         if(decide||joined||ship.fleetTarget?.deadAt!=null||ship.fleetTarget?.disabled){
           let target=!ship.critical&&player.deadAt===null&&!inHarbor(player)?
             selectFleetTarget(data.fleetTactic,ship,player,targets,recent,protect,accessible):null;
-          if(data.fleetSalvage&&target&&!engaged(ship,target)){
+          if(data.fleetSalvage&&target&&!engaged(ship,target,range)){
             target=selectFleetTarget(data.fleetTactic,ship,player,targets,null,protect,accessible)??target;
           }
           if(target!==ship.fleetTarget){
@@ -124,7 +124,7 @@ export function createFleet(scene,overlay,player,data,circles,camera,actions,eco
             ship.fleetTarget=target;
           }
         }
-        if(data.fleetSalvage&&player.deadAt===null&&!engaged(ship,ship.fleetTarget)&&ship.hp>0) eligible.add(ship);
+        if(data.fleetSalvage&&player.deadAt===null&&!engaged(ship,ship.fleetTarget,range)&&ship.hp>0) eligible.add(ship);
       }
       const salvage=economy?.salvageTargets(t,eligible);
       for(const {ship,pilot,slot} of records.values()){

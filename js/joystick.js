@@ -1,6 +1,6 @@
 import { UI, SAIL, HANDLING as H } from './config.js';
 import { toGamePoint } from './viewport.js';
-import { clamp } from './math.js';
+import { angleDifference, clamp } from './math.js';
 
 export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer,onManualSail) {
   const stickArt=stick.querySelector('.stick-wheel');
@@ -119,8 +119,7 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
     const angle=pointerAngle(event), previous=lastAngle;
     lastAngle=angle;
     if(angle===null||previous===null||angle===previous) return;
-    const delta=angle-previous;
-    const degrees=Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI;
+    const degrees=angleDifference(angle,previous)*180/Math.PI;
     wheelAngle=clamp(wheelAngle+degrees,-H.maxWheel,H.maxWheel);
     onSteer();
     onSail();

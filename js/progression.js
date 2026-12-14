@@ -4,7 +4,10 @@ export const validLevel=value=>Math.min(P.maxLevel,Math.max(1,Math.floor(Number(
 export const shipRank=(id,level)=>fleetTypes.indexOf(id)*P.maxLevel+validLevel(level);
 export const equipmentKeys=['hull','cannon','cargo','sail'];
 export const levelList=levels=>Array.isArray(levels)?levels:equipmentKeys.map(key=>levels?.[key]);
-export const equipmentLevels=levels=>Object.fromEntries(equipmentKeys.map((key,i)=>[key,validLevel(levelList(levels)[i])]));
+export function equipmentLevels(levels){
+  const values=levelList(levels);
+  return Object.fromEntries(equipmentKeys.map((key,i)=>[key,validLevel(values[i])]));
+}
 export const totalRank=(id,levels)=>levelList(levels).reduce((sum,level)=>sum+shipRank(id,level),0);
 
 // Keep the starter economy intact and align ranks 17 and 25 with old levels 14 and 20.
@@ -42,8 +45,8 @@ export function playerStats(levels,id='sloop'){
     turn:ship.turn,guns:ship.guns,cooldown:ship.cooldown??P.cooldown};
 }
 
-export const defaultShipName=(type,number)=>FLEET[type].name+' #'+number;
-export const instanceNumber=(type,id)=>id===type?1:Number(id.slice(type.length+1));
+const defaultShipName=(type,number)=>FLEET[type].name+' #'+number;
+const instanceNumber=(type,id)=>id===type?1:Number(id.slice(type.length+1));
 export const cleanShipName=(name,type,id)=>Array.from(typeof name==='string'?name.trim():'').slice(0,12).join('').trim()||
   defaultShipName(type,instanceNumber(type,id));
 

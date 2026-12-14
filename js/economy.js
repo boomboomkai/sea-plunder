@@ -3,7 +3,7 @@ import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, 
 import { waveHeight } from './ocean.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { playerStats,upgradeCost,equipmentLevels,equipmentKeys,makeShipInstance,cleanShipName } from './progression.js';
-export { playerStats,upgradeCost } from './progression.js';
+export { playerStats } from './progression.js';
 
 export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
 export const canAffordUpgrade=data=>data.levels.some((level,index)=>
@@ -22,8 +22,16 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const crates=[],free=[],deliveries=[];
   const claims=new Map();
   const pendingFlagship=()=>deliveries.filter(crate=>!crate.owner).map(crate=>crate.value);
-  const unloadOwners=()=>[data.activeInstanceId,...data.escorts.filter(Boolean)];
-  const nextHold=()=>cargo.length?'':unloadOwners().find(id=>data.fleet[id].cargo.length);
+  function pendingCount(owner){
+    let count=0;
+    for(const crate of deliveries) if(crate.owner===owner) count++;
+    return count;
+  }
+  function nextHold(){
+    if(cargo.length) return '';
+    if(data.fleet[data.activeInstanceId].cargo.length) return data.activeInstanceId;
+    for(const id of data.escorts) if(id&&data.fleet[id].cargo.length) return id;
+  }
   const hasCargo=()=>nextHold()!==undefined||deliveries.length>0;
 
   function saveState(){
@@ -38,7 +46,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
 
   function canSalvage(ship){
     return ship.deadAt===null&&ship.hp>0&&ship.instance.cargo.length+
-      deliveries.filter(crate=>crate.owner===ship.escortId).length<ship.stats.cargo;
+      pendingCount(ship.escortId)<ship.stats.cargo;
   }
   function releaseSalvage(ship){
     for(const [wreck,claim] of claims) if(claim.ship===ship) claims.delete(wreck);
@@ -156,7 +164,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     }
     if(gems>0&&trackGems) fx.event('gems',gems);
   }
-  const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-pendingFlagship().length);
+  const freeSpace=()=>Math.max(0,player.stats.cargo-cargo.length-pendingCount(''));
   function load(values,x,z,t) {
     const fit=Math.min(values.length,freeSpace());
     for(let i=0;i<fit;i++) cargo.push(values[i]);
@@ -205,7 +213,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   function switchShip(id) {
     if(!Object.hasOwn(data.fleet,id)||data.activeInstanceId===id||!atYard()) return false;
     const record=data.fleet[id],stats=playerStats(record.levels,record.type);
-    if(cargo.length+pendingFlagship().length>stats.cargo) return false;
+    if(cargo.length+pendingCount('')>stats.cargo) return false;
     data.fleet[data.activeInstanceId].hp=player.hp;
     const slot=data.escorts.indexOf(id);
     if(slot>=0) data.escorts[slot]=data.activeInstanceId;
@@ -301,7 +309,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   return {
     credit,drop,load,setLevels,upgrade,atYard,atUnload,buyShip,shipPrice,switchShip,rename,applyPaint,refreshShip,repair,repairCost,
     totalRepairCost:()=>repairOrder().reduce((total,id)=>total+repairCost(id),0),
-    get pendingCargo(){return pendingFlagship();},
+    get pendingCargoCount(){return pendingCount('');},
     hasCargo,saveState,salvageTargets,releaseSalvage,
     get chestSites(){return floats;},
     get floatingCrates(){return crates;},
@@ -315,8 +323,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       for(const crate of crates) if(t>=crate.ready&&t<crate.expires) consider(crate);
       return nearest;
     },
-    get recoveryCrates(){return crates.filter(crate=>crate.recovery);},
-    step(t,dt) {
+    step(t) {
       const live=player.deadAt===null;
       const speed=Math.hypot(player.vx,player.vz);
       unloading=live&&speed<PORT.speed&&isNear(player.x,player.z,PORT.unload);
