@@ -1597,7 +1597,7 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 
 body:has(#studio-splash) { background: #0e0b10; }
 
-#sail-control .sail-icon { width: 36px; height: 36px; margin-block: -4px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 1px #2d190b90); }
+#sail-control .sail-icon { width: 28px; height: 28px; margin: 0; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 1px #2d190b90); }
 
 /* Active sail: keep light text with a dark outline so the label stays readable on the highlight. */
 #game-surface #sail-control button[aria-pressed=true] {
@@ -1608,3 +1608,4 @@ body:has(#studio-splash) { background: #0e0b10; }
   text-shadow: 0 1px 0 #3a1d0c, 0 0 3px #3a1d0c, 1px 0 0 #3a1d0c, -1px 0 0 #3a1d0c;
   box-shadow: inset 0 1px #fff3c480, 0 0 0 2px #f6d27a90, 0 0 10px #ffd36a99;
 }
+#sail-control button { overflow: hidden; padding: 3px 2px; gap: 1px; }
