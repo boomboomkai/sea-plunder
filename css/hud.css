@@ -1403,3 +1403,5 @@ html, body, body * {
   -webkit-tap-highlight-color: transparent;
 }
 input, textarea, [contenteditable=true] { -webkit-user-select: text; user-select: text; }
+
+#sail-control, #sail-control button, #rudder-left, #rudder-right { touch-action: none; }

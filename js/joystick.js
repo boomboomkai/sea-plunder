@@ -30,8 +30,14 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
     onSail();
   }
   for(const [index,button] of sails.entries()){
-    button.addEventListener('pointerdown',event=>event.preventDefault());
-    button.addEventListener('click',()=>setSail(index));
+    // Fire on pointerdown so a second finger can change sail while the first one steers;
+    // mobile browsers do not synthesize click events during multi-touch.
+    button.addEventListener('pointerdown',event=>{
+      event.preventDefault();
+      if(event.pointerType==='mouse'&&event.button!==0) return;
+      setSail(index);
+    });
+    button.addEventListener('click',event=>{if(event.detail===0) setSail(index);});
   }
   function positionWheel(x,y){
     stick.style.left=`${x}px`;
