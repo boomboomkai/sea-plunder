@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/hud.css?v=24">
+  <link rel="stylesheet" href="./css/hud.css?v=25">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_green_normal.webp">
@@ -30,6 +30,8 @@
   <link rel="preload" as="image" href="./assets/ui/btn_pause.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_red_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_red_pressed.webp">
+  <link rel="preload" as="image" href="./assets/ui/tab_normal.webp">
+  <link rel="preload" as="image" href="./assets/ui/tab_selected.webp">
   <link rel="preload" as="image" href="./assets/ui/chest_closed.webp">
   <link rel="preload" as="image" href="./assets/ui/chest_open.webp">
   <link rel="preload" as="image" href="./assets/ui/hpbar_frame.webp">
@@ -234,7 +236,7 @@
         <button id="daily-login-tab" type="button" role="tab" aria-selected="true" aria-controls="daily-list">登入獎勵</button>
         <button id="daily-tasks-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-list" tabindex="-1">每日任務</button>
       </div>
-      <button id="daily-close" class="close-button" type="button" aria-label="關閉每日畫面"><span aria-hidden="true">✕</span></button>
+      <button id="daily-close" class="close-button" type="button" aria-label="關閉每日畫面"></button>
     </header>
     <div id="daily-list" role="tabpanel" aria-labelledby="daily-login-tab" tabindex="0"></div>
   </section>

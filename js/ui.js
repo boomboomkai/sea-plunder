@@ -46,7 +46,7 @@ function projected(el,camera,x,y,z){
   if(p) el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
 }
 function statChips(stats,next,index){
-  const change=(label,current,upgraded)=>`<span><em>${label}</em><b>${current}</b>${current===upgraded?'':`<i>▸</i><b class="up">${upgraded}</b>`}</span>`;
+  const change=(label,current,upgraded)=>`<span><em>${label}</em><b>${current}</b>${current===upgraded?'':`<i>→</i><b class="up">${upgraded}</b>`}</span>`;
   switch(index){
     case 0:return change('耐久',stats.hp,next.hp);
     case 1:return change('傷害',stats.damage,next.damage)+
@@ -170,7 +170,10 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   function refreshUpgrade(){
     const {name,type,levels:equipment}=shipyard.selection();
     const loadout=levelList(equipment);
-    get('upgrade-total').textContent=`${name}・裝備總階級 ${totalRank(type,equipment)}　・　金幣 ${coins.format(data.gold)}`;
+    const shipName=document.createElement('b');
+    shipName.textContent=name;
+    const next=loadout.every(level=>level>=PLAYER.maxLevel)&&type!==fleetTypes.at(-1)?'・購買下一艘船可繼續變強':'';
+    get('upgrade-total').replaceChildren(shipName,`・裝備總階級 ${totalRank(type,equipment)}・金幣 ${coins.format(data.gold)}${next}`);
     cards.forEach(({name,title,levels,stats,button},i)=>{
       const level=loadout[i],max=level>=PLAYER.maxLevel;
       const nextLevels=loadout.slice();
@@ -179,7 +182,6 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       levels.forEach((pip,j)=>pip.classList.toggle('active',j<level));
       const current=playerStats(loadout,type);
       stats.innerHTML=statChips(current,max?current:playerStats(nextLevels,type),i);
-      if(max&&type!==fleetTypes.at(-1)) stats.append(' 購買下一艘船可繼續變強');
       const cost=upgradeCost(i,level,type);
       button.classList.toggle('maxed',max);
       button.lastElementChild.textContent=max?'已滿級':priceText(cost);
@@ -217,7 +219,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     const focusId=document.activeElement?.dataset.claim;
     dailyList.innerHTML=dailyTab===0?`<div class="login-grid">${DAILY.login.map((reward,i)=>{
       const day=i+1,claimed=data.daily.loginDays.includes(day),claimable=day===streak&&login;
-      const status=claimed?'✓ 已領取':claimable?'點一下領取':day<streak?'已過期':'🔒 未解鎖';
+      const status=claimed?'✓ 已領取':claimable?'點一下領取':day<streak?'已過期':'未解鎖';
       const details=`<b>第 ${day} 天</b><span>${rewards(reward)}</span><small>${status}</small>`;
       return claimable?
         `<button class="today" type="button" data-claim="login">${details}</button>`:
@@ -715,7 +717,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       endlessCard.hidden=!run&&!endless.available;
       if(!endlessCard.hidden){
         const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
-          `第 ${run.wave} 波・剩餘 ${run.remaining} 個敵人`):'迎戰接連來襲的敵船與海怪';
+          `第 ${run.wave} 波・剩 ${run.remaining} 個敵人`):'迎戰接連來襲的敵船與海怪';
         if(endlessStatus.textContent!==status) endlessStatus.textContent=status;
         const action=run?'返回港灣':'出航';
         if(endlessAction.textContent!==action) endlessAction.textContent=action;

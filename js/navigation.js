@@ -23,7 +23,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   const nearest=Array(NAV.hostiles).fill(null),distances=Array(NAV.hostiles).fill(Infinity);
   let tick=-Infinity,left,right,top,bottom,questTarget=null;
   // HUD pieces the edge arrows must never cover.
-  const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#tutorial-pop';
+  const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#achievement-toast,#message,#tutorial-pop';
   const obstacles=[];
   let measureAt=-Infinity;
   const remeasure=()=>{measureAt=-Infinity;};
@@ -44,10 +44,26 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       obstacles.push({l:Math.min(a.x,b.x),r:Math.max(a.x,b.x),t:Math.min(a.y,b.y),b:Math.max(a.y,b.y)});
     }
   }
+  const blocking=(x,y,hw,hh,pad)=>obstacles.find(o=>x+hw>o.l-pad&&x-hw<o.r+pad&&y+hh>o.t-pad&&y-hh<o.b+pad);
+  // Sliding can bounce between two neighbours; then take the closest spot beside any pieces that is free.
+  function closestFree(x,y,hw,hh,pad){
+    const xs=[x],ys=[y];
+    for(const o of obstacles){
+      xs.push(o.l-pad-hw,o.r+pad+hw);
+      ys.push(o.t-pad-hh,o.b+pad+hh);
+    }
+    let best=null,range=Infinity;
+    for(const px of xs) for(const py of ys){
+      const d=Math.hypot(px-x,py-y);
+      if(d>=range||px-hw<left-NAV.offset||px+hw>right+NAV.offset||py<top||py>bottom||blocking(px,py,hw,hh,pad-.5)) continue;
+      best={x:px,y:py};range=d;
+    }
+    return best;
+  }
   function avoid(x,y,hw,hh,cx,cy){
-    const pad=4;
+    const pad=4,start={x,y};
     for(let pass=0;pass<4;pass++){
-      const hit=obstacles.find(o=>x+hw>o.l-pad&&x-hw<o.r+pad&&y+hh>o.t-pad&&y-hh<o.b+pad);
+      const hit=blocking(x,y,hw,hh,pad);
       if(!hit) return {x,y};
       const vertical=Math.abs(x-cx)/Math.max(right-cx,1)>=Math.abs(y-cy)/Math.max(bottom-cy,1);
       const slide=(axis)=>{
@@ -58,10 +74,10 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       let v=slide(vertical?'y':'x');
       if(v!==undefined){ if(vertical) y=v; else x=v; continue; }
       v=slide(vertical?'x':'y');
-      if(v===undefined) return {x,y};
+      if(v===undefined) break;
       if(vertical) x=v; else y=v;
     }
-    return {x,y};
+    return closestFree(start.x,start.y,hw,hh,pad)??{x,y};
   }
 
   function visible(camera,x,z){

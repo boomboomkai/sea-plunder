@@ -11,7 +11,9 @@ export function createShipyard(data,actions,fleet,onSelection){
   const fleetPanel=get("yard-fleet");
   const tabs=[...get('yard-tabs').querySelectorAll('button')];
   const owned=get('yard-owned'),rename=get('yard-name'),repairPanel=get('yard-repair');
-  const label=record=>record.name+'・'+FLEET[record.type].name+'・Lv '+levelList(record.levels).join('/');
+  // A default name already starts with the ship type.
+  const title=record=>record.name.startsWith(FLEET[record.type].name)?record.name:record.name+'・'+FLEET[record.type].name;
+  const rank=record=>'・Lv '+levelList(record.levels).join('/');
   const escape=value=>value.replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]));
   let selected=data.activeInstanceId,catalog=null;
   const selection=()=>data.fleet[selected];
@@ -20,10 +22,16 @@ export function createShipyard(data,actions,fleet,onSelection){
     owned.replaceChildren(...Object.values(data.fleet).map(record=>{
       const option=document.createElement('option');
       option.value=record.instanceId;
-      option.textContent=label(record);
+      option.textContent=title(record);
       return option;
     }));
+    if(catalog){
+      const option=new Option('切換到已擁有的船艦','');
+      option.disabled=true;
+      owned.prepend(option);
+    }
     owned.value=catalog?'':selected;
+    rename.hidden=rename.previousElementSibling.hidden=!!catalog;
     rename.disabled=!!catalog;
     rename.value=catalog?'':selection().name;
   }
@@ -92,7 +100,7 @@ export function createShipyard(data,actions,fleet,onSelection){
         const badge=full?' <small class="fleet-full">滿載</small>':'';
         return '<label><span>護衛艦 '+(slot+1)+badge+'</span><select data-slot="'+slot+'" '+(atYard?'':'disabled')+'>'+
           '<option value="">未編入</option>'+available.filter(id=>id===assigned||!data.escorts.includes(id)).map(id=>
-            '<option value="'+id+'" '+(id===assigned?'selected':'')+'>'+escape(label(data.fleet[id]))+'</option>').join('')+
+            '<option value="'+id+'" '+(id===assigned?'selected':'')+'>'+escape(data.fleet[id].name+rank(data.fleet[id]))+'</option>').join('')+
           '</select></label>';
       }).join('')+'</div><div class="fleet-tech"><strong>艦隊科技 Lv.'+data.fleetTech+'</strong>'+
       (price?'<button type="button" class="primary-button" data-fleet-upgrade '+(!atYard||data.gold<price[0]||data.gems<price[1]?'disabled':'')+
@@ -145,7 +153,7 @@ export function createShipyard(data,actions,fleet,onSelection){
       const id=record.instanceId,cost=actions.repairCost(id),max=playerStats(record.levels,record.type).hp;
       const role=id===data.activeInstanceId?'旗艦・':data.escorts.includes(id)?'護衛艦・':'';
       row.className='yard-repair-row';
-      name.textContent=role+label(record)+'・'+Math.ceil(record.hp)+'/'+max;
+      name.textContent=role+title(record)+rank(record)+'・'+Math.ceil(record.hp)+'/'+max;
       button.type='button';
       button.className='primary-button';
       button.textContent=cost?'修理・'+costText(cost):'已滿血';

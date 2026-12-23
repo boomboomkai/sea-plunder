@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v24';
+const CACHE = 'sea-plunder-v25';
 // Audio is large and rarely changes, so it outlives shell releases. Rename an audio file
 // (or bump this name) when its content changes.
 const MEDIA_CACHE = 'sea-plunder-media-v1';
