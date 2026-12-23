@@ -1,3 +1,4 @@
+import { cleanWeekly } from './weekly.js';
 import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
 import { curveCost,playerStats,shipRank,STAT_BANDS,levelList,makeShipInstance } from './progression.js';
@@ -25,7 +26,7 @@ const legacyLevels=levels=>Array.from(PLAYER.baseCosts,(_,i)=>Math.min(20,Math.m
 const statKeysBySlot=['hp','damage','cargo','speed'];
 
 function migrateEquipment(id,source){
-  const ship=FLEET[id], base=[ship.hp,PLAYER.damage,ship.cargo,ship.speed];
+  const ship=FLEET[FLEET[id].rankAs??id], base=[ship.hp,PLAYER.damage,ship.cargo,ship.speed];
   const oldStat=(index,level)=>[
     Math.round(base[0]*PLAYER.hpGrowth**(level-1)),Math.round(base[1]*PLAYER.damageGrowth**(level-1)),
     base[2]+PLAYER.cargoStep*(level-1),base[3]+PLAYER.speedStep*(level-1)
@@ -75,7 +76,7 @@ export function cleanSave(raw={}) {
   } else {
     for(const id of fleetTypes){
       const spec=FLEET[id];
-      if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):id==='brig'||spec.tier>FLEET[legacyShip].tier)) continue;
+      if(id!=='sloop'&&(raw.fleet?!Object.hasOwn(raw.fleet,id):!LEGACY_SHIPS.includes(id)||spec.tier>FLEET[legacyShip].tier)) continue;
       const record=raw.fleet?.[id];
       const source=raw.fleet?record?.levels:id===legacyShip?oldLevels:null;
       const equipment=upgrading?migrateEquipment(id,source):{levels:source,refund:0};
@@ -99,7 +100,7 @@ export function cleanSave(raw={}) {
     return id;
   });
   const time=number(raw.stats?.time);
-  const limit=upgrading?Math.max(playerStats(levels,activeShip).cargo,FLEET[activeShip].cargo+
+  const limit=upgrading?Math.max(playerStats(levels,activeShip).cargo,FLEET[FLEET[activeShip].rankAs??activeShip].cargo+
     (legacyLevels(raw.fleet?raw.fleet[activeShip]?.levels:oldLevels)[2]-1)*PLAYER.cargoStep):Infinity;
   const quest={...raw.quest,index:int(raw.quest?.index),progress:int(raw.quest?.progress)};
   if(raw.quest?.legacy) quest.legacy=Array.from({length:QUESTS.length},(_,i)=>int(raw.quest.legacy[i]));
@@ -127,6 +128,7 @@ export function cleanSave(raw={}) {
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,
     stats:{...raw.stats,time,...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
     achievements:Object.fromEntries(ACHIEVEMENTS.filter(({id})=>raw.achievements?.[id]===true).map(({id})=>[id,true])),
+    weekly:cleanWeekly(raw.weekly),
     daily:{
       day:days(raw.daily?.day),loginClaimed:days(raw.daily?.loginClaimed),
       streak:Math.min(DAILY.login.length,int(raw.daily?.streak)),bonus:raw.daily?.bonus===true,

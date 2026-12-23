@@ -1,5 +1,6 @@
+import { unlockedFlag } from './weekly.js';
 import * as THREE from 'three';
-import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, VIEW, NAV, FLEET, PAINT, REPAIR } from './config.js';
+import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, VIEW, NAV, ORIGINAL_EVENTS, FLEET, PAINT, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
 import { mergeStatic } from './mergeStatic.js';
 import { screenPosition, spriteIcon } from './vfx.js';
@@ -10,7 +11,8 @@ export const inHarbor=ship=>Math.hypot(ship.x,ship.z)<ENEMIES.zones[0].min;
 export const canAffordUpgrade=data=>data.levels.some((level,index)=>
   level<P.maxLevel&&data.gold>=upgradeCost(index,level,data.activeShip));
 
-export const shipUnlocked=(data,spec)=>data.quest.index>=spec.quest&&(!spec.zone||data.unlocked[spec.zone-1]);
+export const shipUnlocked=(data,spec)=>data.quest.index>=spec.quest&&(!spec.zone||data.unlocked[spec.zone-1])&&
+  (spec!==FLEET.ram||ORIGINAL_EVENTS.every(key=>Object.hasOwn(data.eventClears??{},key)));
 export const paintStyle=paint=>Object.fromEntries(Object.entries(paint).map(([zone,index])=>[zone,PAINT[zone].colors[index][1]]));
 
 export function lootUnits(gold,count) {
@@ -190,7 +192,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const atUnload=()=>docked(PORT.unload);
   const atYard=()=>docked(PORT.yard)||atUnload();
   function refreshShip(){
-    player.style={...player.style,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)};
+    player.style={...player.style,weeklyFlag:data.weekly?.flag,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)};
     player.setTier(FLEET[data.activeShip].tier);
   }
   const shipPrice=type=>{
@@ -233,6 +235,14 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     if(!Object.hasOwn(data.fleet,id)) return false;
     const record=data.fleet[id];
     record.name=cleanShipName(name,record.type,id);
+    fx.save();
+    return true;
+  }
+  function applyFlag(id){
+    if(id!==null&&!unlockedFlag(data.weekly,id)) return false;
+    data.weekly.flag=id;
+    refreshShip();
+    fx.sound('paint_apply');
     fx.save();
     return true;
   }
@@ -309,7 +319,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   }
 
   return {
-    credit,drop,load,setLevels,upgrade,atYard,atUnload,buyShip,shipPrice,switchShip,rename,applyPaint,refreshShip,repair,repairCost,
+    credit,drop,load,setLevels,upgrade,atYard,atUnload,buyShip,shipPrice,switchShip,rename,applyFlag,applyPaint,refreshShip,repair,repairCost,
     totalRepairCost:()=>repairOrder().reduce((total,id)=>total+repairCost(id),0),
     get pendingCargoCount(){return pendingCount('');},
     hasCargo,saveState,salvageTargets,releaseSalvage,

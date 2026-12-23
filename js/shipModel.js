@@ -1,5 +1,6 @@
+import { createRamShip } from './ramShipModel.js';
 import * as THREE from 'three';
-import { WEATHER, SAIL, SHIP as S } from './config.js';
+import { RAM, WEEKLY, WEATHER, SAIL, SHIP as S } from './config.js';
 
 const materials=new Map();
 function material(color,double=false,metalness=0) {
@@ -89,7 +90,7 @@ function heraldry(color,emblem,flag){
   ctx.strokeStyle=hex(S.flagshipAccent);
   ctx.lineWidth=4;
   ctx.strokeRect(4,4,120,88);
-  if(emblem){
+  if(emblem===true||emblem==='skull'){
     ctx.strokeStyle=ctx.fillStyle=hex(S.flagshipAccent);
     ctx.lineWidth=5;
     ctx.beginPath();ctx.moveTo(44,61);ctx.lineTo(84,73);ctx.moveTo(84,61);ctx.lineTo(44,73);ctx.stroke();
@@ -98,6 +99,20 @@ function heraldry(color,emblem,flag){
     ctx.fillStyle=hex(color);
     for(const x of [57,71]){ctx.beginPath();ctx.arc(x,43,4,0,Math.PI*2);ctx.fill();}
     ctx.fillRect(62,49,4,5);
+  }
+  if(emblem==='anchor'||emblem==='trident'||emblem==='crown'){
+    ctx.lineWidth=7;
+    ctx.lineJoin=ctx.lineCap='round';
+    if(emblem==='anchor'){
+      ctx.strokeStyle='#fff1cf';
+      ctx.stroke(new Path2D('M73 24 A9 9 0 1 1 55 24 A9 9 0 1 1 73 24 M64 33 V79 M46 41 H82 M29 51 Q32 73 64 79 Q96 73 99 51 M25 62 L29 50 L40 57 M88 57 L99 50 L103 62'));
+    }else if(emblem==='trident'){
+      ctx.strokeStyle='#90efff';
+      ctx.stroke(new Path2D('M64 80 V16 M56 26 L64 16 L72 26 M34 25 Q34 58 64 58 Q94 58 94 25 M27 35 L34 24 L42 35 M86 35 L94 24 L101 35'));
+    }else{
+      ctx.fillStyle='#ffcf53';
+      ctx.fill(new Path2D('M24 27 L46 44 L64 16 L82 44 L104 27 L94 65 H34 Z M34 70 H94 V78 H34 Z'));
+    }
   }
   if(flag){
     ctx.fillStyle='#56ff9d';
@@ -162,8 +177,10 @@ export function gunPosition(length,width,guns,index,side) {
   return [side*width*.65,z];
 }
 
-export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,trim,guns,flag=false,plan,paint={}}) {
+export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor,trim,guns,flag=false,whaleBone=false,weeklyFlag,plan,paint={}}) {
   const [length,width,masts,ports]=S.tiers[tier];
+  // The ram keeps its own palette: every owner has the trophies that would recolour it. Only paint changes it.
+  const ram=plan==='ram'?createRamShip({sailColor:paint.sail,hullColor:paint.hull,trim:paint.trim,cannons:paint.cannons}):null;
   guns??=ports;
   trim??=tier>=S.tiers.length-2?S.gold:S.trim;
   const flagship=tier===S.tiers.length-1;
@@ -171,39 +188,53 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
   const variant=(color,factor)=>color===undefined?undefined:new THREE.Color(color).multiplyScalar(factor).getHex();
   const accent=variant(paint.sail,.66)??(flagship?S.flagshipAccent:sailAccent);
   const upper=variant(paint.hull,1.35)??S.upper;
-  hullColor=paint.hull??hullColor;
+  hullColor=paint.hull??hullColor??S.hull;
   trim=paint.trim??trim;
   const cannonMaterial=material(paint.cannons??S.iron,false,paint.cannons===undefined?0:.45);
   const group=new THREE.Group(), parts=new THREE.Group();
   group.userData.cloth=[];
-  const outline=hullOutline(length,width);
-  hullBand(parts,outline,hullColor,-.66,.12,.68,.94);
-  hullBand(parts,outline,upper,.12,.55,.94,1);
-  hullBand(parts,outline,trim,.04,.13,.95,.97);
-  hullBand(parts,outline,S.deck,.49,.58,.96,.98,true);
-  hullBand(parts,outline,trim,.52,.64,1,1.015);
-  for(const side of [-1,1]) {
-    for(let i=0;i<outline.length;i++) {
-      const [x,z]=outline[i], [nx,nz]=outline[(i+1)%outline.length];
-      if(Math.sign(x)!==side) continue;
-      const dx=nx-x,dz=nz-z;
-      const rail=box(parts,trim,(x+nx)*.49,.82,(z+nz)*.49,.085,.10,Math.hypot(dx,dz));
-      rail.rotation.y=Math.atan2(dx,dz);
-      box(parts,trim,x*.98,.73,z*.98,.085,.26,.085);
+  if(!ram){
+    const outline=hullOutline(length,width);
+    hullBand(parts,outline,hullColor,-.66,.12,.68,.94);
+    hullBand(parts,outline,upper,.12,.55,.94,1);
+    hullBand(parts,outline,trim,.04,.13,.95,.97);
+    hullBand(parts,outline,S.deck,.49,.58,.96,.98,true);
+    hullBand(parts,outline,trim,.52,.64,1,1.015);
+    for(const side of [-1,1]) {
+      for(let i=0;i<outline.length;i++) {
+        const [x,z]=outline[i], [nx,nz]=outline[(i+1)%outline.length];
+        if(Math.sign(x)!==side) continue;
+        const dx=nx-x,dz=nz-z;
+        const rail=box(parts,trim,(x+nx)*.49,.82,(z+nz)*.49,.085,.10,Math.hypot(dx,dz));
+        rail.rotation.y=Math.atan2(dx,dz);
+        box(parts,trim,x*.98,.73,z*.98,.085,.26,.085);
+      }
+      for(let i=0;i<guns;i++){
+        const [x,z]=gunPosition(length,width,guns,i,side);
+        box(parts,trim,x*.67,.46,z,.17,.36,.35);
+        part(parts,barrel,cannonMaterial,x*.82,.78,z,1,width*.36,1).rotation.z=-side*Math.PI/2;
+        part(parts,rim,cannonMaterial,x,.78,z,1,.10,1).rotation.z=Math.PI/2;
+      }
     }
-    for(let i=0;i<guns;i++){
-      const [x,z]=gunPosition(length,width,guns,i,side);
-      box(parts,trim,x*.67,.46,z,.17,.36,.35);
-      part(parts,barrel,cannonMaterial,x*.82,.78,z,1,width*.36,1).rotation.z=-side*Math.PI/2;
-      part(parts,rim,cannonMaterial,x,.78,z,1,.10,1).rotation.z=Math.PI/2;
+    box(parts,upper,0,.74,-length*.31,width*.64,.31,length*.24);
+    box(parts,trim,0,.93,-length*.32,width*.69,.09,length*.27);
+    box(parts,S.deck,0,.66,length*.18,width*.34,.13,length*.18);
+    box(parts,trim,0,.8,length*.57,.15,.15,length*.32).rotation.x=-.19;
+  }
+  if(whaleBone){
+    // A vaulted skull, eye sockets, paired jawbones and three ribs per side.
+    const bone=0xffe3b3,z=ram?1.53:length*.53,k=width*.32;
+    part(parts,new THREE.IcosahedronGeometry(),material(bone),0,.85,z,k*.55,k*.5,k*.84);
+    for(const side of [-1,1]){
+      box(parts,S.black,side*k*.45,.9,z,k*.12,k*.19,k*.22);
+      box(parts,bone,side*k*.29,.66,z+k*.38,k*.12,k*.13,k*1.32).rotation.y=-side*.29;
+      for(let i=0;i<3;i++){
+        box(parts,bone,side*k*(.42-i*.09),.81,z-k*(.38+i*.23),k*.105,k*(.78-i*.1),k*.12).rotation.z=-side*.54;
+      }
     }
   }
-  box(parts,upper,0,.74,-length*.31,width*.64,.31,length*.24);
-  box(parts,trim,0,.93,-length*.32,width*.69,.09,length*.27);
-  box(parts,S.deck,0,.66,length*.18,width*.34,.13,length*.18);
-  box(parts,trim,0,.8,length*.57,.15,.15,length*.32).rotation.x=-.19;
-  let peak=0;
-  for(let i=0;i<masts;i++){
+  let peak=ram?3.48:0;
+  for(let i=0;!ram&&i<masts;i++){
     const z=masts===1?length*.03:length*(.31-i*.31);
     const h=width*(i===0?1.65:1.46);
     part(parts,mastGeo,material(trim),0,h*.53+.53,z,1,h,1);
@@ -233,10 +264,13 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
     }
     if(i===0) peak=h*(masts>1?1.08:1)+.62;
   }
-  const flagZ=masts===1?length*.03:length*.31;
-  part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
-  cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),flag?heraldry(paint.trim??0x132b25,false,true):paint.trim===undefined?pennantMaterial():heraldry(paint.trim,true,false),.47,peak+.38,flagZ,.94,.53,true,0);
-  staticBatches(group,parts,JSON.stringify([tier,plan,guns,hullColor,upper,trim,paint.cannons,flag]));
+  const weekly=WEEKLY.flags.find(item=>item.id===weeklyFlag);
+  const flagZ=ram?-2.22:masts===1?length*.03:length*.31;
+  if(!ram||weekly||flag){
+    part(parts,mastGeo,material(trim),0,peak+.23,flagZ,.45,.63,.45);
+    cloth(group,new THREE.PlaneGeometry(1,1,...S.flagGrid),weekly?heraldry(weekly.color,weekly.id,false):flag?heraldry(paint.trim??0x132b25,false,true):paint.trim===undefined?pennantMaterial():heraldry(paint.trim,true,false),.47,peak+.38,flagZ,.94,.53,true,0);
+  }
+  staticBatches(group,parts,JSON.stringify([tier,plan,guns,hullColor,upper,trim,paint.cannons,flag,whaleBone,!!ram&&!!weekly]));
   const lamp=new THREE.MeshStandardMaterial({color:S.gold,emissive:WEATHER.lanternColor,emissiveIntensity:0});
   const lantern=part(group,cube,lamp,0,.89,-length*.42,.22,.28,.22);
   group.userData.lanternMesh=lantern;
@@ -245,10 +279,25 @@ export function buildShip({tier=0,sailColor,sailAccent=S.black,hullColor=S.hull,
     lamp.emissiveIntensity=night*WEATHER.lanternPower;
   };
   group.userData.height=peak+.6;
+  if(ram){
+    const fittings=new THREE.Group();
+    fittings.add(...group.children);
+    ram.body.add(fittings);
+    group.add(ram.root);
+    group.userData.ram=ram;
+    ram.fittings=fittings;
+  }
   return group;
 }
 
-export function update(group,t,furl=1) {
+export function update(group,t,furl=1,ship) {
+  const ram=group.userData.ram;
+  if(ram){
+    const p=(t-(ship?.ramAt??-Infinity))/RAM.animation;
+    const charging=ship&&Math.hypot(ship.vx,ship.vz)>=ship.stats.speed*RAM.threshold;
+    ram.update(p<1?'ram':charging?'charge':'sail',t,p<1?p:.5,furl,ship?.ramFlash,ship?.ramFeel);
+    ram.ready(!!ship?.isPlayer&&!ship.critical&&t>=(ship.ramAt??-Infinity)+RAM.cooldown);
+  }
   for(const {mesh,flag,phase,y:centre,height,base} of group.userData.cloth){
     if(!flag){
       mesh.scale.y=height*furl;
@@ -267,6 +316,11 @@ export function update(group,t,furl=1) {
 
 export function disposeShip(group) {
   for(const {mesh} of group.userData.cloth) mesh.geometry.dispose();
+  const ram=group.userData.ram;
+  if(ram){
+    ram.fittings.removeFromParent();
+    ram.dispose();
+  }
   const batch=group.userData.staticBatch;
   if(--batch.users===0){
     staticCache.delete(batch.key);

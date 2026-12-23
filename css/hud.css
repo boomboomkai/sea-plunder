@@ -118,10 +118,10 @@
     /* Cover the whole screen, including the strip behind Safari's toolbar (blue band otherwise);
        keep HUD out of that strip by widening the right-hand safe inset. */
     #game-surface {
-      width: 100lvh;
-      --layout-width: 100lvh;
+      width: var(--screen-long, 100lvh);
+      --layout-width: var(--screen-long, 100lvh);
       --layout-height: 100dvw;
-      --safe-right: calc(env(safe-area-inset-bottom) + var(--edge) + (100lvh - 100dvh));
+      --safe-right: calc(env(safe-area-inset-bottom) + var(--edge) + (var(--screen-long, 100lvh) - 100dvh));
     }
   }
 }
@@ -135,7 +135,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { overscroll-behavior: none; }
-body { margin: 0; overflow: hidden; background: #087fa7; color: var(--white); }
+/* Same colour as open water, so any strip the game cannot reach still reads as sea. */
+body { margin: 0; overflow: hidden; background: #0f93b2; color: var(--white); }
 .sprite { position: absolute; pointer-events: none; }
 .icon { width: 1em; height: 1em; flex: none; display: inline-block; vertical-align: middle; }
 #labels, #navigation { position: fixed; inset: 0; pointer-events: none; }
@@ -1081,6 +1082,20 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   .login-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .login-grid > * { min-height: clamp(150px, 34cqh, 250px); }
 }
+/* Tablets and desktops: fill the board instead of leaving bare planks below. */
+@container (min-width: 900px) and (min-height: 600px) {
+  #daily-list { align-self: center; width: min(100%, 84rem); }
+  .login-grid { gap: 14px; }
+  .login-grid > * { min-height: 44cqh; font-size: 20px; gap: 14px; }
+  .login-grid > * b { font: 400 26px/1.2 var(--title); }
+  .login-grid > * > span { gap: 8px; }
+  .login-grid .icon, .login-grid img { width: 44px; height: 44px; }
+  .daily-row { padding: 20px 22px; font-size: 19px; }
+  .daily-row + .daily-row { margin-top: 12px; }
+  .daily-row progress { height: 14px; margin-block: 8px; }
+  .daily-row .retention-reward { font-size: 17px; }
+  #daily-list .daily-row .primary-button { min-width: 120px; min-height: 56px; font-size: 18px; }
+}
 @container (max-width: 400px) {
   .login-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1093,6 +1108,7 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
 .retention-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(105px * var(--ui-scale)), 1fr)); gap: 6px; }
 .retention-heading { margin: 7px 0 4px; font: 400 17px/1.2 var(--title); }
 .retention-card { padding: 5px; display: grid; justify-items: center; gap: 4px; text-align: center; text-wrap: balance; line-height: 1.25; font-size: 13px; }
+#trophy-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(100px * var(--ui-scale))), 1fr)); }
 .retention-card > .retention-icon { width: 39px; height: 39px; }
 .retention-card.locked > .retention-icon { filter: brightness(0) opacity(.7); }
 .retention-icon { width: 15px; height: 15px; object-fit: contain; vertical-align: middle; margin-inline-end: 2px; }
@@ -1492,6 +1508,12 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 }
 .fleet-tech small { flex-basis: 100%; }
 #yard-tabs button, #yard-ships button { padding: 2px; min-width: 0; font-size: calc(13px * var(--ui-scale)); }
+#yard-ships { grid-template-columns: repeat(6,minmax(0,1fr)); container-type: inline-size; }
+#yard-ships .yard-short { display: none; }
+@container (max-width: 590px) {
+  #yard-ships button span:first-child { display: none; }
+  #yard-ships button .yard-short { display: inline; }
+}
 #yard-ships button { font-size: calc(12px * var(--ui-scale)); }
 /* One green choice among blue ones reads as selected at a glance. */
 :is(#yard-tabs, #yard-ships, .fleet-formation) button[aria-pressed=false] {
@@ -1513,6 +1535,7 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
 .yard-stats { display: grid; gap: 3px; font-size: calc(13px * var(--ui-scale)); }
 .yard-stats > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .yard-stats b { text-align: right; }
+.yard-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .paint-zone { min-width: 0; margin: 0; padding: 0; border: 0; font-size: calc(12px * var(--ui-scale)); }
 .paint-zone > div { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 3px; }
 .paint-swatch {
@@ -1530,7 +1553,7 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
   .hud-actions { gap: 3px; }
   #quest { padding-block: 4px; }
   #yard-tabs button, #yard-ships button { min-height: 30px; height: 30px; border-width: 7px; font-size: 12.5px; }
-  #yard-ships button { font-size: 11.5px; }
+  #yard-ships button { font-size: 11px; padding: 0; white-space: nowrap; }
   #yard-depart { min-height: 38px; margin-top: 2px; }
   /* Two columns of results keep the only way out of this screen in view. */
   #victory-content { gap: 5px; }
@@ -1538,15 +1561,23 @@ body:has(#title-screen:not([hidden]), #menu[open], #daily-panel:not([hidden])) #
   #victory-stats { grid-template-columns: 1fr auto 1fr auto; column-gap: 6px; }
   #victory-stats dt:nth-of-type(even) { margin-left: 14px; }
   /* Keep notices clear of the quest plaque on the left and the hull bar on the right. */
-  #achievement-toast { max-width: 200px; translate: 17px 0; padding-inline: 0; }
+  #achievement-toast { max-width: 200px; translate: 17px 0; padding-inline: 0; text-align: center; }
   #achievement-toast img { display: none; }
   /* Quest beside its toggle, so it never reaches the fleet orders above the sails. */
   .quest-dock { grid-template-columns: auto auto; width: max-content; }
   #quest-details { width: var(--quest-width); }
   #yard-tabs, #yard-ships { gap: 4px; margin-bottom: 2px; }
-  #yard-preview { min-height: 0; height: 132px; }
-  .yard-layout { align-items: start; }
-  #yard-details { gap: 2px; font-size: 12px; }
+  /* The close button already leaves the yard; its row goes to the numbers instead. */
+  #yard-depart { display: none; }
+  .yard-layout { grid-template-columns: 27% minmax(0,1fr); align-items: start; }
+  #yard-preview { min-height: 0; height: 122px; }
+  #yard-details { gap: 3px; font-size: 12px; }
+  .yard-stats { grid-template-columns: 1fr 1fr; gap: 3px 16px; }
+  #yard-details > button { min-height: 34px; height: 34px; }
+  #yard-selection { margin-bottom: 3px; }
+  .panel-sheet > #upgrade-content { padding-block: 2px 9px; }
+  #upgrade-list { gap: 5px; }
+  .upgrade-card { padding-block: 2px; }
   #fleet-orders button { min-height: 28px; padding-inline: 3px; }
   #fleet-orders .icon { display: none; }
 }
@@ -1693,3 +1724,40 @@ body:has(#studio-splash) { background: #0e0b10; }
 }
 #update-notice strong { font: 400 calc(14px * var(--ui-scale))/1 var(--title); }
 #update-notice button { min-height: 40px; padding-block: 4px; }
+
+#context-hud > #endless-card .sea-actions { flex: 0 0 auto; gap: 3px; }
+#context-hud > #endless-card button {
+  font: 400 calc(16px * var(--ui-scale))/1.1 var(--title);
+  min-height: calc(33px * var(--ui-scale));
+  padding: 0 calc(7px * var(--ui-scale));
+}
+#context-hud > #endless-card small { font-family: var(--body); word-break: normal; }
+#weekly-info:empty { display: none; }
+/* Name and week status share the first row, so neither is squeezed by the buttons. */
+#context-hud > #endless-card:not([hidden]) {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center;
+  width: max-content; min-width: min(100%, calc(250px * var(--ui-scale))); max-width: 100%;
+}
+#context-hud > #endless-card > div:first-child { display: contents; }
+#context-hud > #endless-card strong { overflow: visible; }
+#context-hud > #endless-card #weekly-info { grid-area: 1 / 2; text-align: right; }
+#context-hud > #endless-card #endless-status { grid-area: 2 / 1 / auto / span 2; }
+#context-hud > #endless-card .sea-actions { grid-area: 3 / 1 / auto / span 2; grid-template-columns: 1fr 1fr; gap: 6px; }
+#context-hud > #endless-card:has(#weekly-action[hidden]) #endless-status { grid-area: 2 / 1; }
+#context-hud > #endless-card:has(#weekly-action[hidden]) .sea-actions { grid-area: 2 / 2; grid-template-columns: auto; }
+.paint-zone.weekly-flags > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.weekly-flags button {
+  font: 700 calc(13px * var(--ui-scale))/1.2 var(--body);
+  background: #ffedbe; color: #512b13; border: 1px solid #91612e;
+  padding: 5px 2px; border-radius: 4px;
+}
+.paint-zone.weekly-flags button { height: 34px; min-height: 34px; text-shadow: none; -webkit-text-stroke: 0; font: 800 calc(13px * var(--ui-scale))/1.1 var(--body); }
+.weekly-flags button[aria-pressed=true] { background: #663718; color: #ffdf93; }
+.weekly-flags button:disabled { opacity: .65; }
+/* Narrow desktop windows only: portrait phones are rotated to landscape instead. */
+@media (max-width: 599px) and (pointer: fine) {
+  #yard-ships { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #yard-ships button { white-space: nowrap; }
+  .yard-layout { grid-template-columns: minmax(0,1fr); }
+  #yard-preview { min-height: 0; height: 170px; }
+}

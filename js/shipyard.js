@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { FLEET, FLEET_ORDERS, escortSlots, PAINT, PLAYER, SHIP, fleetTypes } from './config.js';
+import { trophyStyle } from './events.js';
+import { unlockedFlag } from './weekly.js';
+import { WEEKLY, FLEET, FLEET_ORDERS, escortSlots, PAINT, PLAYER, SHIP, fleetTypes } from './config.js';
 import { paintStyle, shipUnlocked } from './economy.js';
 import { playerStats,levelList } from './progression.js';
 import { shipHandling } from './ship.js';
@@ -49,7 +51,7 @@ export function createShipyard(data,actions,fleet,onSelection){
 
   function refresh(){
     const id=type(),spec=FLEET[id],record=catalog?null:selection();
-    ships.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.ship===catalog)));
+    ships.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.ship===id)));
     if(tab==='paint'){
       details.innerHTML=record?Object.entries(PAINT).map(([zone,{name,colors}])=>
         `<fieldset class="paint-zone"><legend>${name}</legend><div>${colors.map(([label,color],index)=>
@@ -57,6 +59,13 @@ export function createShipyard(data,actions,fleet,onSelection){
             style="--swatch:#${color.toString(16).padStart(6,'0')}" title="${label}" aria-label="${label}"
             aria-pressed="${record.paint[zone]===index}"></button>`).join('')}</div></fieldset>`).join(''):
         '<p>購買這艘船後即可塗裝。</p>';
+      if(record) details.insertAdjacentHTML('beforeend',`<fieldset class="paint-zone weekly-flags">
+        <legend>旗艦週旗・累計通關 ${data.weekly.weeks} 週</legend><div>
+        ${[{id:'',name:'預設'},...WEEKLY.flags].map(({id,name,weeks})=>{
+          const locked=id&&!unlockedFlag(data.weekly,id);
+          return `<button type="button" data-flag="${id}" aria-pressed="${(data.weekly.flag??'')===id}"
+            ${locked?'disabled':''}>${name}${locked?'（累計 '+weeks+' 週）':''}</button>`;
+        }).join('')}</div></fieldset>`);
       return;
     }
     const min=playerStats(starter,id), max=playerStats(maxed,id);
@@ -69,9 +78,10 @@ export function createShipyard(data,actions,fleet,onSelection){
     const affordable=data.gold>=gold&&data.gems>=spec.gems;
     const price=gold?`${money.format(gold)} 金幣${spec.gems?` ＋ ${spec.gems} 寶石`:''}`:'初始船艦';
     const zone=spec.zone===2?'王冠深海':'骷髏海峽';
-    const description=active?'':!unlocked&&!record?`解鎖${zone}・完成主線第 ${spec.quest} 項任務`:
+    const requirement=id==='ram'?'解鎖王冠深海，通關末日漩渦風暴、幽靈艦隊圍城、深淵海神覺醒':`解鎖${zone}・完成主線第 ${spec.quest} 項任務`;
+    const description=active?'':!unlocked&&!record?requirement:
       !atYard?'請停靠造船廠':record&&!fits?'請先卸貨，再更換船艦':!record&&!affordable?'金幣或寶石不足':'';
-    details.innerHTML=`<strong>${spec.name}</strong><small>Lv.1–Lv.${PLAYER.maxLevel} 數值範圍</small>
+    details.innerHTML=`<div class="yard-title"><strong>${spec.name}</strong><small>Lv.1–Lv.${PLAYER.maxLevel} 數值範圍</small></div>
       <div class="yard-stats">${values.map(([label,key])=>
         `<div><span>${label}</span><b>${min[key]}–${max[key]}</b></div>`).join('')}
         <div><span>單側火砲</span><b>${stats.guns}</b></div>
@@ -165,7 +175,16 @@ export function createShipyard(data,actions,fleet,onSelection){
     }
   }
 
+  function releasePreview(){
+    if(!model) return;
+    previewScene.remove(model);
+    disposeShip(model);
+    renderer?.renderLists.dispose();
+    model=modelKey=null;
+  }
+
   function show(next){
+    if(next!=='ships'&&next!=='paint') releasePreview();
     tab=next;
     if(tab!=='ships') catalog=null;
     get('yard-selection').hidden=tab==='fleet'||tab==='repair';
@@ -182,7 +201,12 @@ export function createShipyard(data,actions,fleet,onSelection){
     else refresh();
   }
 
-  ships.innerHTML=fleetTypes.map(id=>'<button class="primary-button" type="button" data-ship="'+id+'" aria-pressed="false">'+FLEET[id].name+'</button>').join('');
+  const shortNames={sloop:'單桅帆船',schooner:'雙桅縱帆',frigate:'巡防艦',galleon:'戰列艦',brig:'傳說旗艦',ram:'撞角艦'};
+  ships.innerHTML=fleetTypes.map(id=>{
+    const name=FLEET[id].name;
+    return '<button class="primary-button" type="button" data-ship="'+id+'" aria-label="'+name+'" aria-pressed="false">'+
+      '<span>'+name+'</span><span class="yard-short">'+shortNames[id]+'</span></button>';
+  }).join('');
   for(const button of tabs) button.addEventListener('click',()=>show(button.dataset.yardTab));
   ships.addEventListener('click',event=>{
     const id=event.target.closest('button')?.dataset.ship;
@@ -211,6 +235,7 @@ export function createShipyard(data,actions,fleet,onSelection){
       const id=actions.buyShip(catalog);
       if(id){selected=id;catalog=null;show(tab);}
     }
+    if(button.hasAttribute('data-flag')&&actions.applyFlag(button.dataset.flag||null)) refresh();
     if(zone&&actions.applyPaint(selected,zone,Number(swatch))){
       button.parentElement.querySelectorAll('button').forEach(sibling=>sibling.setAttribute('aria-pressed',String(sibling===button)));
     }
@@ -218,6 +243,7 @@ export function createShipyard(data,actions,fleet,onSelection){
 
   return {
     selection,
+    close:releasePreview,
     open(){
       selected=data.activeInstanceId;
       catalog=null;
@@ -239,10 +265,12 @@ export function createShipyard(data,actions,fleet,onSelection){
         }
       }
       const spec=FLEET[type()],paint=catalog?{}:selection().paint;
-      const nextKey=(catalog??selected)+JSON.stringify(paint);
+      const flagship=!catalog&&selected===data.activeInstanceId;
+      const weeklyFlag=flagship?data.weekly.flag:null;
+      const nextKey=(catalog??selected)+JSON.stringify(paint)+flagship+weeklyFlag;
       if(modelKey!==nextKey){
-        if(model){previewScene.remove(model);disposeShip(model);}
-        model=buildShip({tier:spec.tier,plan:spec.plan,guns:spec.guns,paint:paintStyle(paint)});
+        releasePreview();
+        model=buildShip({...(flagship?trophyStyle(data.eventClears):{}),weeklyFlag,tier:spec.tier,plan:spec.plan,guns:spec.guns,paint:paintStyle(paint)});
         model.userData.lantern(0);
         previewScene.add(model);
         modelKey=nextKey;

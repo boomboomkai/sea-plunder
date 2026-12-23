@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createErrorLog } from './errorLog.js';
 import { VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
@@ -26,6 +27,7 @@ import { createUpdater } from './update.js';
 import { createHaptics } from './haptics.js';
 import { loadAutoQuality,saveAutoQuality } from './autoQuality.js';
 import { createRetention } from './retention.js';
+import { challenge,claimed } from './weekly.js';
 import { createEndless } from './endless.js';
 import { createTutorial } from './tutorial.js';
 import { createUI } from './ui.js';
@@ -34,6 +36,10 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
+const errorLog=createErrorLog(canvas,'v26',()=>started&&ui.mode!=='title'&&{
+  zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
+  event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
+});
 enableLandscapeFullscreen();
 const debug=new URLSearchParams(location.search).get('debug')==='1';
 const previous=loadSave(),data=previous??cleanSave();
@@ -64,7 +70,7 @@ const hurtOverlay=get('hurt');
 
 const ocean=createOcean(scene,collisionCircles),world=createWorld(scene);
 const player=new Ship(scene,{x:WORLD.start[0],z:WORLD.start[1],heading:WORLD.startHeading,tier:FLEET[data.activeShip].tier,stats:playerStats(data.levels,data.activeShip),
-  style:{...trophyStyle(data.eventClears),plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)},isPlayer:true});
+  style:{...trophyStyle(data.eventClears),weeklyFlag:data.weekly.flag,plan:FLEET[data.activeShip].plan,paint:paintStyle(data.fleet[data.activeInstanceId].paint)},isPlayer:true});
 player.instance=data.fleet[data.activeInstanceId];
 const vfx=createVfx(scene,overlay,feel);
 const renderShipDamage=vfx.shipDamage.bind(vfx);
@@ -141,7 +147,7 @@ const fx={
   },
   upgraded(){if(feel()) zoomLeft=FEEL.zoomTime;if(data.tutorial===TUTORIAL.upgrade) tutorialStage(TUTORIAL.done);},
   toast:text=>ui.toast(text,now),yard:()=>ui.yard(now),
-  feel,flashes:()=>feel()&&!lowQuality,heavyShip:ship=>ship===bossShip||ship===events.activeBoss(),
+  feel,hitstop,flashes:()=>feel()&&!lowQuality,heavyShip:ship=>ship===bossShip||ship===events.activeBoss(),
   volley:()=>haptics.play('fire'),
   hurt(damage,heavy=false){
     haptics.play(player.hp===0?'crippled':heavy||damage>=player.stats.hp*HAPTICS.heavyDamage?'heavy':'hurt');
@@ -263,6 +269,20 @@ const boarding=createBoarding(scene,overlay,player,enemies.brains,economy,vfx,fx
 const combat=createCombat(scene,player,vfx,fx,data.unlocked);
 const events=createEvents(scene,overlay,player,collisionCircles,monsters,combat,vfx,data,quests,{
   ...fx,
+  // Compiled against the real scene so lights, fog and shadows give the same programs as the fight.
+  // Then drawn once far below the opaque sea, which uploads geometry and builds the shadow programs too.
+  async warm(group,wanted){
+    if(!wanted()) return;
+    await renderer.compileAsync(group,camera,scene);
+    if(!wanted()) return;
+    const culled=[];
+    group.traverse(part=>{if(part.frustumCulled&&part.isMesh){culled.push(part);part.frustumCulled=false;}});
+    group.position.y=-400;
+    scene.add(group);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    scene.remove(group);
+    for(const part of culled) part.frustumCulled=true;
+  },
   reward(key,reward,flawless){
     if(flawless) retention.record('flawless');
     player.style=trophyStyle(data.eventClears);
@@ -296,6 +316,12 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
     for(const ship of removed) ships.splice(ships.indexOf(ship),1);
     for(const side of player.broadsides) if(side.queue?.target.endless) side.queue=null;
   },
+  setSail(sail){player.setSail(sail);joystick.updateSails();},
+  weeklyReward(reward){
+    economy.credit(reward.gold,reward.gems);
+    ui.reward(reward);
+    retention.check();
+  },
   reward(gold,wave){
     economy.credit(gold);
     ui.toast(`通過第 ${wave} 波・獲得 ${gold.toLocaleString('zh-TW')} 金幣`,now);
@@ -305,7 +331,7 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
   }
 });
 const tutorial=createTutorial(scene,player,data,enemies,economy);
-const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,enemies.brains,quests,gates,economy,data,monsters.actors,events.site);
+const navigation=createNavigation(get('navigation'),get('nav-bounds'),player,enemies.brains,quests,gates,economy,data,monsters.actors,()=>events.activeBoss()?.plateCount!==undefined?events.activeBoss():events.site());
 const exploration=createExploration(data);
 const fleet=createFleet(scene,overlay,player,data,collisionCircles,camera,{
   atYard:economy.atYard,save,sound:audio.play,remove(ship){combat.removeShips([ship]);}
@@ -352,7 +378,7 @@ function renderEvents(dt){
   }
   eventBoss.hidden=!boss;
   if(boss){
-    const name=boss.name+(state.phase===2?'・狂暴':'');
+    const name=boss.name+(state.plateCount===undefined?'':'・甲板 '+state.plateCount)+(state.phase===2?'・狂暴':'');
     if(eventName.textContent!==name) eventName.textContent=name;
     const health=Math.max(0,boss.hp/boss.stats.hp);
     if(health!==displayedHealth){
@@ -400,7 +426,7 @@ function swapSave(replace){
 }
 function restart(){
   saving=false;
-  if(eraseSave()) location.reload();
+  if(eraseSave()){if(player.challenge) endless.leave();location.reload();}
   else {
     saving=true;
     if(ui.mode==='play') ui.toast('無法清除航行紀錄',now);
@@ -408,6 +434,7 @@ function restart(){
   }
 }
 const ui=createUI(data,player,quests,gates,{
+  errorLog,
   enabled(value){active=value;joystick.setEnabled(value&&!document.hidden);if(!value) navigation.hide();},
   start(){
     started=true;
@@ -436,6 +463,7 @@ const ui=createUI(data,player,quests,gates,{
   stopAutopilot:pilot.stop,resumeTarget:()=>pilot.resume(now),
 
   skipTutorial:()=>tutorialStage(TUTORIAL.done,false),
+  startWeekly:()=>!events.activeBoss()&&endless.start(now,1,false,challenge()),
   startEndless:()=>!events.activeBoss()&&endless.start(now),
   leaveEndless:()=>endless.leave(),
   settings(key){
@@ -575,7 +603,8 @@ function simulate(dt){
   }
   enemies.step(now,dt,combatShips,visibleAt,endless.active);
   enemies.constrain();
-  resolveCollisions(combatShips,collisionCircles);
+  const ramTarget=player.style.plan==='ram'&&combat.ram(combatShips,extraTargets,collisionCircles,now,!isAutopilot());
+  resolveCollisions(combatShips,collisionCircles,ramTarget);
   if(!debugEvent&&!endless.active) gates.step(now,dt);
   if(!endless.active&&player.deadAt===null) exploration.update(player.x,player.z,now);
   seaFog.step(now,dt,endless.active);
@@ -663,7 +692,7 @@ function frame(stamp){
     ship.render(seaTime,title?real:dt,near);
     if(near) ship.model.userData.lantern(weather.night);
     if(!title) ship.wake.update(now,near);
-    if(active&&ship===player&&player.style.flag&&player.deadAt===null&&now>=flagFlameAt){
+    if(active&&ship===player&&player.style.flag&&!player.style.weeklyFlag&&player.deadAt===null&&now>=flagFlameAt){
       const flag=player.model.userData.cloth.find(cloth=>cloth.flag).mesh;
       flag.getWorldPosition(flagPosition);
       vfx.emit('ghost',flagPosition.x,flagPosition.y,flagPosition.z,2);
@@ -684,6 +713,7 @@ function frame(stamp){
     boarding.render(camera,now);
     economy.render(camera,now);
     vfx.update(dt,camera,real);
+    if(active) navigation.measure(now);
     if(active&&!endless.active) navigation.update(now,camera);
     else navigation.hide();
     if(active&&dailyPanel.hidden) minimap.update(stamp,now);
@@ -718,7 +748,7 @@ if(debug){
         shipInstances:structuredClone(Object.values(data.fleet)),escorts:data.escorts.slice(),fleetTech:data.fleetTech,fleetSalvage:data.fleetSalvage,quest:{index,title,progress,goal,key},unlocked:data.unlocked.slice(),
         enemies:enemies.brains.map(({type,level,ship})=>({type,level,x:ship.x,z:ship.z,hp:ship.hp,maxHp:ship.stats.hp,radius:ship.radius,crippled:ship.disabled,dead:ship.deadAt!==null})),fps,
         monsterKills:data.stats.monsters,stats:{...data.stats},tutorial:data.tutorial,
-        achievements:{...data.achievements},daily:structuredClone(data.daily),endless:endless.state(now),
+        achievements:{...data.achievements},daily:structuredClone(data.daily),endless:endless.active?{...endless.state(now)}:null,
         monsters:monsters.actors.map(({type,level,x,z,hp,stats,phase,deadAt,zoneIndex})=>({type,level,x,z,hp,maxHp:stats.hp,phase,dead:deadAt!==null,zoneIndex})),
         pickups:economy.chestSites.filter(f=>f.group.visible).map(f=>({type:f.type,x:f.group.position.x,z:f.group.position.z}))
       };
@@ -727,6 +757,15 @@ if(debug){
     completeDaily:()=>retention.completeDaily(),
     claimDaily:id=>retention.claim(id),
     unlockAchievement:id=>retention.unlock(id),
+    startWeekly(ruleIndex){
+      const config=challenge(new Date(),ruleIndex);
+      return !!config&&!events.activeBoss()&&endless.start(now,1,true,config);
+    },
+    weeklyState(){
+      const current=challenge();
+      return {...data.weekly,current,claimed:claimed(data.weekly,current.week),
+        run:player.challenge?{...endless.state(now)}:null};
+    },
     startEndless:(wave=1)=>!events.activeBoss()&&endless.start(now,wave,true),
     endEndless:()=>endless.leave(),
     clearEndlessWave(){
@@ -739,6 +778,7 @@ if(debug){
     setLevels(levels){economy.setLevels(levels);progress();},
     spawnMonster:(type,level,x,z)=>monsters.spawn(type,level,x,z,now),
     killNearestMonster:()=>monsters.killNearest(now),
+    prepareEvent:name=>events.prepare(name,true),
     startEvent(name){
       if(player.deadAt!==null||!events.start(name,now)) return false;
       debugEvent=true;

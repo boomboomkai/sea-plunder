@@ -3,7 +3,7 @@ import { distance } from './math.js';
 import { inHarbor,paintStyle,playerStats } from './economy.js';
 import { Ship } from './ship.js';
 import { labelFor } from './enemies.js';
-import { screenPosition } from './vfx.js';
+import { labelPosition,screenPosition } from './vfx.js';
 import { createFormationPilot,formationSlot,moveEscort,placeEscort,selectFleetTarget } from './formation.js';
 
 export function createFleet(scene,overlay,player,data,circles,camera,actions,economy){
@@ -147,6 +147,7 @@ export function createFleet(scene,overlay,player,data,circles,camera,actions,eco
         const point=near&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height+.4,ship.z);
         label.el.hidden=!point;
         if(!point) continue;
+        labelPosition(point);
         label.el.style.transform=`translate(${point[0]}px,${point[1]}px) translate(-50%,-100%)`;
         const filled=Math.ceil(ship.hp/ship.stats.hp*ENEMIES.healthSegments);
         if(filled===label.filled) continue;

@@ -4,7 +4,28 @@ const TAU=2*Math.PI;
 const RINGS=16, SIDES=9, SUCKERS=8;
 const up=new THREE.Vector3(0,1,0);
 
-export function createSovereign(model,world,arms){
+const coolSkin=new THREE.Color(0x17536c),belly=new THREE.Color(0x64a8a3);
+
+export function armGeometry(){
+  const geometry=new THREE.BufferGeometry();
+  const positions=new THREE.BufferAttribute(new Float32Array(RINGS*SIDES*3),3).setUsage(THREE.DynamicDrawUsage);
+  const normals=new THREE.BufferAttribute(new Float32Array(RINGS*SIDES*3),3).setUsage(THREE.DynamicDrawUsage);
+  const colors=new Float32Array(RINGS*SIDES*3), indices=[];
+  for(let ring=0;ring<RINGS;ring++){
+    for(let j=0;j<SIDES;j++){
+      const i=ring*SIDES+j,next=ring*SIDES+(j+1)%SIDES;
+      coolSkin.clone().lerp(belly,Math.max(0,Math.cos(j*TAU/SIDES))**2).toArray(colors,i*3);
+      if(ring<RINGS-1) indices.push(i,i+SIDES,next,next,i+SIDES,next+SIDES);
+    }
+  }
+  geometry.setAttribute('position',positions);
+  geometry.setAttribute('normal',normals);
+  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  return {geometry,positions,normals};
+}
+
+export function createSovereign(model,world,arms,prepared=[],parent=world){
   const mantle=new THREE.Group();
   model.add(mantle);
   const smooth=new THREE.IcosahedronGeometry(1,3);
@@ -22,7 +43,6 @@ export function createSovereign(model,world,arms){
   const direction=new THREE.Vector3(),center=new THREE.Vector3(),tangent=new THREE.Vector3();
   const side=new THREE.Vector3(),normal=new THREE.Vector3(),point=new THREE.Vector3();
   const origin=new THREE.Vector3(),tip=new THREE.Vector3();
-  const coolSkin=new THREE.Color(0x17536c),belly=new THREE.Color(0x64a8a3);
 
   function ellipsoid(geometry,material,x,y,z,sx,sy,sz){
     const mesh=new THREE.Mesh(geometry,material);
@@ -100,25 +120,11 @@ export function createSovereign(model,world,arms){
   veins.instanceMatrix.needsUpdate=true;
   veins.visible=false;
 
-  const suckers=instances(world,cup,underside,arms.length*SUCKERS*2);
+  const suckers=instances(parent,cup,underside,arms.length*SUCKERS*2);
   suckers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   suckers.frustumCulled=false;
   const geometries=arms.map(arm=>{
-    const geometry=new THREE.BufferGeometry();
-    const positions=new THREE.BufferAttribute(new Float32Array(RINGS*SIDES*3),3).setUsage(THREE.DynamicDrawUsage);
-    const normals=new THREE.BufferAttribute(new Float32Array(RINGS*SIDES*3),3).setUsage(THREE.DynamicDrawUsage);
-    const colors=new Float32Array(RINGS*SIDES*3), indices=[];
-    for(let ring=0;ring<RINGS;ring++){
-      for(let j=0;j<SIDES;j++){
-        const i=ring*SIDES+j,next=ring*SIDES+(j+1)%SIDES;
-        coolSkin.clone().lerp(belly,Math.max(0,Math.cos(j*TAU/SIDES))**2).toArray(colors,i*3);
-        if(ring<RINGS-1) indices.push(i,i+SIDES,next,next,i+SIDES,next+SIDES);
-      }
-    }
-    geometry.setAttribute('position',positions);
-    geometry.setAttribute('normal',normals);
-    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    geometry.setIndex(indices);
+    const {geometry,positions,normals}=prepared.shift()??armGeometry();
     const mesh=new THREE.Mesh(geometry,limb);
     mesh.frustumCulled=false;
     arm.root.add(mesh);

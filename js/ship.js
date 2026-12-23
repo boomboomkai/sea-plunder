@@ -42,7 +42,8 @@ export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)
     if(Math.hypot(forward,lateral)<H.stopSpeed) forward=lateral=0;
   } else {
     const alignment=input.align?Math.max(H.enemyAlignFloor,Math.cos(error)):1;
-    const target=(input.cruiseSpeed??top)*input.throttle*alignment*(input.boost??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
+    const throttle=ship.challenge?.sailLimit?Math.min(input.throttle,SAIL.speeds[ship.challenge.sailLimit]):input.throttle;
+    const target=(input.cruiseSpeed??top)*throttle*alignment*(input.boost??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
     const drag=H.waterDrag/top;
     forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*(input.thrustBoost??1)*Math.max(0,target-forward))*dt;
     lateral*=Math.exp(-H.lateralDrag*dt);
@@ -67,7 +68,7 @@ export class Ship {
   }
 
   reset(x,z,heading) {
-    Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,lastDamageAt:-Infinity,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
+    Object.assign(this,{x,z,heading,hp:this.stats.hp,vx:0,vz:0,roll:0,pitch:0,kick:0,ramAt:-Infinity,lastDamageAt:-Infinity,deadAt:null,boardStart:null,disabled:false,fleeUntil:0});
     this.life=(this.life??0)+1;
     this.fleetTarget=null;
     this.sail??=SAIL.initial;
@@ -82,7 +83,7 @@ export class Ship {
     if(this.model){
       this.root.remove(this.model);
       disposeShip(this.model);
-      for(const material of this.tintMaterials) material.dispose();
+      for(const material of this.tintMaterials) if(material!==this.model.userData.ram?.mat) material.dispose();
     }
     this.tier=tier;
     const [length,width]=S.tiers[tier];
@@ -92,7 +93,7 @@ export class Ship {
     this.model=buildShip({tier,...this.style,guns:this.stats.guns});
     const materials=new Map();
     for(const child of this.style.sharedMaterials?[]:this.model.children){
-      if(child===this.model.userData.lanternMesh) continue;
+      if(!child.material||child===this.model.userData.lanternMesh) continue;
       const original=child.material;
       if(!materials.has(original)) materials.set(original,original.clone());
       child.material=materials.get(original);
@@ -107,6 +108,7 @@ export class Ship {
         material.depthWrite=false;
       }
     }
+    if(this.model.userData.ram) this.tintMaterials.push(this.model.userData.ram.mat);
     this.handling=shipHandling(this);
     this.handlingStats=this.stats;
     this.anchor=this.isPlayer?buildAnchor(this.model,length):null;
@@ -115,6 +117,7 @@ export class Ship {
   }
 
   setSail(sail) {
+    if(this.challenge?.sailLimit) sail=Math.max(sail,this.challenge.sailLimit);
     if(sail===this.sail) return;
     const old=this.sail;
     this.sail=sail;
@@ -153,7 +156,7 @@ export class Ship {
     const sailTarget=this.disabled||this.deadAt!==null?SAIL.cloth[SAIL.anchor]:SAIL.cloth[this.sail];
     this.sailVisual=THREE.MathUtils.lerp(this.sailVisual,sailTarget,ease(SAIL.animation,dt));
     this.anchorVisual=THREE.MathUtils.lerp(this.anchorVisual,Number(this.sail===SAIL.anchor),ease(SAIL.animation,dt));
-    update(this.model,t,this.sailVisual);
+    update(this.model,t,this.sailVisual,this);
     this.anchor?.update(this.anchorVisual);
   }
 
@@ -161,7 +164,7 @@ export class Ship {
     this.scene.remove(this.root);
     this.anchor?.dispose();
     disposeShip(this.model);
-    for(const material of this.tintMaterials) material.dispose();
+    for(const material of this.tintMaterials) if(material!==this.model.userData.ram?.mat) material.dispose();
   }
 
   muzzle(side,localX,localZ) {
@@ -220,7 +223,7 @@ function contact(a,b,radius,dynamic) {
   a.impact=Math.max(a.impact,impact);
 }
 
-export function resolveCollisions(ships,circles) {
+export function resolveCollisions(ships,circles,ramTarget) {
   for(const ship of ships) ship.impact=0;
   for(let pass=0;pass<S.collisionPasses;pass++){
     for(let i=0;i<ships.length;i++){
@@ -230,6 +233,17 @@ export function resolveCollisions(ships,circles) {
       for(let j=i+1;j<ships.length;j++){
         const other=ships[j];
         if(other.deadAt!==null) continue;
+        // The ram already applied its impulse. Separate the player alone on this frame.
+        if(ramTarget&&((ship.isPlayer&&other===ramTarget)||(other.isPlayer&&ship===ramTarget))){
+          const player=ship.isPlayer?ship:other;
+          const dx=player.x-ramTarget.x,dz=player.z-ramTarget.z,d=Math.hypot(dx,dz);
+          const gap=player.radius+ramTarget.radius-d;
+          if(gap>0&&d>0){
+            player.x+=dx*gap/d;
+            player.z+=dz*gap/d;
+          }
+          continue;
+        }
         const escort=ship.friendlyEscort||other.friendlyEscort||ship.formationEscort||other.formationEscort;
         contact(ship,other,escort?fleetClearance(ship,other):ship.radius+other.radius,true);
       }

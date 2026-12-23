@@ -1,10 +1,11 @@
+import { challenge,claimed } from './weekly.js';
 import { CHAPTERS, QUESTS, ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
 import { canAffordUpgrade } from './economy.js';
-import { playerStats, totalRank, upgradeCost, levelList } from './progression.js';
+import { isFinalBand, playerStats, totalRank, upgradeCost, levelList } from './progression.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
-import { FLEET_TACTICS, fleetTypes } from './config.js';
+import { FLEET_TACTICS } from './config.js';
 import { createShipyard } from './shipyard.js';
 import { decodeBackup } from './backup.js';
 import { hasImportBackup } from './save.js';
@@ -31,7 +32,9 @@ const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
 const tutorial=TUTORIAL_GUIDE.lines;
-const paintedIcon=(set,id)=>`<img class="retention-icon" src="./assets/${set}/icon_${id}.webp" alt="">`;
+const paintedIcon=(set,id)=>id==='whale'?
+  '<svg class="retention-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ffe3b3" stroke="#573923" stroke-width="2" d="M24 3Q5 4 8 20L13 28 21 44 18 22 24 27 30 22 27 44 35 28 40 20Q43 4 24 3Z"/><path fill="#342b28" d="M11 13L20 17 16 21 12 19ZM37 13L28 17 32 21 36 19Z"/></svg>':
+  `<img class="retention-icon" src="./assets/${set}/icon_${id}.webp" alt="">`;
 const rewards=({gold,gems})=>[
   gold?`${paintedIcon('ui','coins')}${coins.format(gold)} 金幣`:'',
   gems?`${paintedIcon('ui','gem')}${coins.format(gems)} 寶石`:''
@@ -83,7 +86,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   },true);
   const questLog=get('quest-log-content');
   const guideToggle=get('guide-toggle'),guideDot=get('guide-dot'),questDetails=get('quest-details');
-  const returnButton=get('pilot-return'),drawerReturn=get('drawer-return');
+  const returnButton=get('pilot-return');
   const guideLabel=()=>guideToggle.setAttribute('aria-label',data.settings.guideOpen?'收合任務與提示':
     guideDot.hidden?'顯示任務與提示':'顯示任務與提示，有新通知');
   function notifyGuide(){
@@ -172,7 +175,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     const loadout=levelList(equipment);
     const shipName=document.createElement('b');
     shipName.textContent=name;
-    const next=loadout.every(level=>level>=PLAYER.maxLevel)&&type!==fleetTypes.at(-1)?'・購買下一艘船可繼續變強':'';
+    const next=loadout.every(level=>level>=PLAYER.maxLevel)&&!isFinalBand(type)?'・購買下一艘船可繼續變強':'';
     get('upgrade-total').replaceChildren(shipName,`・裝備總階級 ${totalRank(type,equipment)}・金幣 ${coins.format(data.gold)}${next}`);
     cards.forEach(({name,title,levels,stats,button},i)=>{
       const level=loadout[i],max=level>=PLAYER.maxLevel;
@@ -308,6 +311,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   function open(next){
     setDrawer(false);
     if(!menu.open) focusBefore=document.activeElement;
+    if(mode==='upgrade'&&next!=='upgrade') shipyard.close();
     mode=next;
     menu.classList.toggle('chart-panel',next==='chart');
     chartButton.setAttribute('aria-expanded',String(next==='chart'));
@@ -340,6 +344,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   function close(){
     if(mode==='title'||mode==='play') return;
+    if(mode==='upgrade') shipyard.close();
     const chart=mode==='chart',questLogOpen=mode==='quest-log';
     mode='play';
     menu.close();
@@ -498,6 +503,9 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       if(!button.isConnected&&!dailyPanel.contains(document.activeElement)) dailyTabs[dailyTab].focus();
     }
   });
+  const weeklyAction=get('weekly-action'),weeklyInfo=get('weekly-info'),seaTitle=get('endless-title');
+  let lastRun,lastWave,lastRest,lastCount,lastSeconds,lastClock;
+  weeklyAction.addEventListener('click',actions.startWeekly);
   endlessAction.addEventListener('click',()=>endless.active?actions.leaveEndless():actions.startEndless());
   get('quality').addEventListener('change',event=>soundSettings('quality',event.target.value));
   get('control-mode').addEventListener('change',event=>soundSettings('controlMode',event.target.value));
@@ -521,6 +529,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     backupInput.value='';
     backupConfirm.hidden=true;
     get('backup-undo').hidden=!hasImportBackup();
+    refreshLog();
     backupSay('');
   }
   function checkBackup(){
@@ -532,6 +541,18 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get('backup-summary').textContent=`金幣 ${coins.format(summary.gold)}・寶石 ${coins.format(summary.gems)}・任務 ${Math.min(summary.quest,QUESTS.length)}／${QUESTS.length}・船艦 ${summary.ships} 艘`;
     backupConfirm.scrollIntoView({block:'nearest'});
   }
+  function refreshLog(){
+    const count=actions.errorLog?.count()??0;
+    get('error-log-status').textContent=count?`這台裝置記到 ${count} 筆異常。複製後可以貼給開發者。`:'目前沒有異常紀錄。';
+    get('error-log-copy').hidden=get('error-log-clear').hidden=!count;
+  }
+  get('error-log-copy').addEventListener('click',async()=>{
+    try{
+      await navigator.clipboard.writeText(actions.errorLog.text());
+      get('error-log-status').textContent='已複製異常紀錄。';
+    }catch{get('error-log-status').textContent='無法複製，請改用其他瀏覽器再試一次。';}
+  });
+  get('error-log-clear').addEventListener('click',()=>{actions.errorLog.clear();refreshLog();});
   get('backup-open').addEventListener('click',()=>open('backup'));
   get('backup-back').addEventListener('click',back);
   get('backup-copy').addEventListener('click',async()=>{
@@ -640,7 +661,6 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
   const pilotBadge=get('pilot-badge'),pilotStatus=pilotBadge.firstElementChild;
   const resumeButton=get('pilot-resume');
-  drawerReturn.addEventListener('click',()=>{actions.returnToPort();setDrawer(false);});
   returnButton.addEventListener('click',actions.returnToPort);
   get('pilot-cancel').addEventListener('click',actions.stopAutopilot);
   resumeButton.addEventListener('click',actions.resumeTarget);
@@ -706,7 +726,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       const pilotText=pilotMode==='resume'?'正在返回先前目標':'自動返航中';
       if(!pilotBadge.hidden&&pilotStatus.textContent!==pilotText) pilotStatus.textContent=pilotText;
       resumeButton.hidden=!actions.canResume()||endless.active;
-      drawerReturn.disabled=returnButton.disabled=endless.active||player.deadAt!==null;
+      returnButton.disabled=endless.active||player.deadAt!==null;
       overlay.hidden=data.cargo.length<player.stats.cargo||player.deadAt!==null;
       if(!overlay.hidden) projected(overlay,camera,player.x,player.root.position.y+player.model.userData.height+.6,player.z);
       if(t<hudTime) return;
@@ -714,13 +734,27 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       retention.rollDay();
       refreshDaily();
       const run=endless.state(t);
-      endlessCard.hidden=!run&&!endless.available;
-      if(!endlessCard.hidden){
-        const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
-          `第 ${run.wave} 波・剩 ${run.remaining} 個敵人`):'迎戰接連來襲的敵船與海怪';
-        if(endlessStatus.textContent!==status) endlessStatus.textContent=status;
-        const action=run?'返回港灣':'出航';
-        if(endlessAction.textContent!==action) endlessAction.textContent=action;
+      const hidden=!run&&!endless.available;
+      if(endlessCard.hidden!==hidden) endlessCard.hidden=hidden;
+      if(!hidden){
+        const clock=run?0:Math.floor(Date.now()/1000);
+        if(run!==lastRun||clock!==lastClock||run?.wave!==lastWave||run?.rest!==lastRest||
+          run?.remaining!==lastCount||run?.seconds!==lastSeconds){
+          lastRun=run;lastClock=clock;lastWave=run?.wave;lastRest=run?.rest;
+          lastCount=run?.remaining;lastSeconds=run?.seconds;
+          const current=run?null:challenge();
+          const title=run?(run.rule??'無盡海域'):current.rule.name;
+          const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
+            `第 ${run.wave} 波・剩 ${run.remaining} 個敵人`):current.rule.description;
+          const info=run?(run.seconds===undefined?'':`倒數 ${run.seconds} 秒`):
+            `${claimed(data.weekly,current.week)?'首通已領獎':'首通未領獎'}・${current.days} 天後換週`;
+          if(seaTitle.textContent!==title) seaTitle.textContent=title;
+          if(endlessStatus.textContent!==status) endlessStatus.textContent=status;
+          if(weeklyInfo.textContent!==info) weeklyInfo.textContent=info;
+          if(weeklyAction.hidden!==!!run) weeklyAction.hidden=!!run;
+          const action=run?'返回港灣':'無盡海域';
+          if(endlessAction.textContent!==action) endlessAction.textContent=action;
+        }
       }
       const maxHp=player.stats.hp,maxCargo=player.stats.cargo;
       get('hp-critical').hidden=!player.critical;

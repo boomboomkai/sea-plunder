@@ -4,7 +4,7 @@ import { inHarbor } from "./economy.js";
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { createFormationPilot,formationSlot,placeEscort,moveEscort } from './formation.js';
-import { screenPosition, spriteIcon } from './vfx.js';
+import { labelPosition, screenPosition, spriteIcon } from './vfx.js';
 import { bearing, angleDifference, distance, randomInt } from './math.js';
 
 const {clamp}=THREE.MathUtils;
@@ -274,7 +274,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
         if(type==='boss'){
           label.el.style.setProperty('--boss-x',`${p[0]}px`);
           label.el.style.setProperty('--boss-y',`${p[1]}px`);
-        } else label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
+        } else if(labelPosition(p)) label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
         const filled=Math.ceil(ship.hp/ship.stats.hp*E.healthSegments);
         if(label.filled!==filled){
           label.filled=filled;

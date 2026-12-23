@@ -1,5 +1,5 @@
 
-import { ACHIEVEMENTS, DAILY, EVENT_KEYS, PLAYER, QUESTS } from './config.js';
+import { ACHIEVEMENTS, DAILY, ORIGINAL_EVENTS, PLAYER, QUESTS } from './config.js';
 import { equivalentLevel,shipRank,levelList } from './progression.js';
 
 const maxedBrigLevels=data=>Math.max(0,...Object.values(data.fleet).filter(ship=>ship.type==='brig')
@@ -10,7 +10,7 @@ export const canEnterEndless = data => pirateKing(data) || allMax(data) || data.
 
 export function achievementProgress(data, key) {
   switch(key){
-    case 'events': return EVENT_KEYS.filter(id=>Object.hasOwn(data.eventClears,id)).length;
+    case 'events': return ORIGINAL_EVENTS.filter(id=>Object.hasOwn(data.eventClears,id)).length;
     case 'maxed': return maxedBrigLevels(data);
     case 'king': return Number(pirateKing(data));
     case 'bounty': return Number(data.bossDefeated);

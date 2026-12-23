@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, monsterStats } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
-import { screenPosition } from './vfx.js';
+import { labelPosition, screenPosition } from './vfx.js';
 import { labelFor } from './enemies.js';
 import { bearing, distance, randomInt } from './math.js';
 
@@ -73,7 +73,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
   function hurt(x,z,r,damage,t,heavy=false){
     if(player.deadAt!==null||inHarbor(player)||Math.hypot(player.x-x,player.z-z)>r) return;
     const hp=player.hp;
-    if(player.hit(damage,t)){
+    if(player.hit(damage*(player.challenge?.damage??1),t)){
       vfx.damage(player,hp-player.hp);
       fx.hurt(hp-player.hp,heavy);
       fx.sound('hit');
@@ -308,6 +308,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     const p=!part.disabled&&part.deadAt===null&&(part.type!=='tentacle'||part.hp<part.stats.hp)&&distance(part,player)<E.labelRange&&screenPosition(camera,part.x,y,part.z);
     el.hidden=!p;
     if(!p) return;
+    labelPosition(p);
     el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
     const filled=Math.ceil(part.hp/part.stats.hp*segments.length);
     if(filled!==part.label.filled){

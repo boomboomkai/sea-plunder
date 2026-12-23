@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/hud.css?v=25">
+  <link rel="stylesheet" href="./css/hud.css?v=26">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_green_normal.webp">
@@ -189,8 +189,11 @@
     <button id="minimap" type="button" aria-label="海圖" aria-pressed="false"><canvas aria-hidden="true"></canvas></button>
     <div id="context-hud">
       <aside id="endless-card" class="port-card" hidden>
-        <div><strong>無盡海域</strong><small id="endless-status"></small></div>
-        <button id="endless-action" class="primary-button" type="button">出航</button>
+        <div><strong id="endless-title">每週挑戰</strong><small id="endless-status"></small><small id="weekly-info"></small></div>
+        <div class="sea-actions">
+          <button id="weekly-action" class="primary-button" type="button">每週挑戰</button>
+          <button id="endless-action" class="primary-button" type="button">無盡海域</button>
+        </div>
       </aside>
       <aside id="gate-card" class="port-card" hidden>
         <div><strong id="gate-name"></strong><small id="gate-cost"></small></div>
@@ -213,7 +216,6 @@
         <button id="upgrade-open" class="primary-button" type="button">升級</button>
         <button id="chart-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false" aria-keyshortcuts="M">航海圖</button>
         <button id="quest-open" class="primary-button" type="button" aria-controls="menu" aria-expanded="false">任務</button>
-        <button id="drawer-return" class="primary-button" type="button" aria-keyshortcuts="R">返航</button>
       </nav>
     </div>
   </div>
@@ -365,6 +367,14 @@
             <strong id="backup-summary"></strong>
             <p>匯入後會取代目前的進度。原本的存檔會保留一份，可以還原。</p>
             <button id="backup-apply" class="danger-button" type="button">確定匯入</button>
+          </div>
+        </section>
+        <section>
+          <h3>異常紀錄</h3>
+          <p id="error-log-status" role="status"></p>
+          <div class="backup-actions">
+            <button id="error-log-copy" class="primary-button" type="button" hidden>複製紀錄</button>
+            <button id="error-log-clear" type="button" hidden>清除紀錄</button>
           </div>
         </section>
         <button id="backup-undo" type="button" hidden>還原匯入前的存檔</button>

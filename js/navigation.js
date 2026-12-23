@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PORT, NAV, ENEMIES, QUESTS } from './config.js';
-import { spriteIcon } from './vfx.js';
+import { hudObstacles,spriteIcon } from './vfx.js';
 import { distance } from './math.js';
 import { surface, viewport, toGamePoint } from './viewport.js';
 
@@ -24,7 +24,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   let tick=-Infinity,left,right,top,bottom,questTarget=null;
   // HUD pieces the edge arrows must never cover.
   const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#achievement-toast,#message,#tutorial-pop';
-  const obstacles=[];
+  const obstacles=hudObstacles;
   let measureAt=-Infinity;
   const remeasure=()=>{measureAt=-Infinity;};
   window.addEventListener('resize',remeasure);
@@ -44,11 +44,13 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       obstacles.push({l:Math.min(a.x,b.x),r:Math.max(a.x,b.x),t:Math.min(a.y,b.y),b:Math.max(a.y,b.y)});
     }
   }
-  const blocking=(x,y,hw,hh,pad)=>obstacles.find(o=>x+hw>o.l-pad&&x-hw<o.r+pad&&y+hh>o.t-pad&&y-hh<o.b+pad);
+  // The HUD plus the markers already placed this round.
+  let solid=obstacles;
+  const blocking=(x,y,hw,hh,pad)=>solid.find(o=>x+hw>o.l-pad&&x-hw<o.r+pad&&y+hh>o.t-pad&&y-hh<o.b+pad);
   // Sliding can bounce between two neighbours; then take the closest spot beside any pieces that is free.
   function closestFree(x,y,hw,hh,pad){
     const xs=[x],ys=[y];
-    for(const o of obstacles){
+    for(const o of solid){
       xs.push(o.l-pad-hw,o.r+pad+hw);
       ys.push(o.t-pad-hh,o.b+pad+hh);
     }
@@ -113,6 +115,13 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       marker.width=marker.node.offsetWidth;
       marker.height=marker.node.offsetHeight;
     }
+    solid=obstacles.slice();
+    for(const other of markers){
+      if(other===marker) break;
+      if(other.node.hidden) continue;
+      const w=Math.max(NAV.offset,other.width/2),h=Math.max(NAV.offset,other.height/2);
+      solid.push({l:other.x-w,r:other.x+w,t:other.y-h,b:other.y+h});
+    }
     const labelInset=Math.max(0,marker.width/2-NAV.offset);
     const placed=avoid(THREE.MathUtils.clamp(x,left+labelInset,right-labelInset),THREE.MathUtils.clamp(y,top,bottom),
       Math.max(NAV.offset,marker.width/2),Math.max(NAV.offset,marker.height/2),cx,cy);
@@ -127,14 +136,16 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   return {
     get questTarget(){return questTarget;},
     hide(){layer.hidden=true;},
+    // Name plates avoid the HUD too, including in endless mode where the arrows are off.
+    measure(t){
+      if(t<measureAt) return;
+      measureAt=t+NAV.measure;
+      measureObstacles();
+    },
     update(t,camera){
       layer.hidden=false;
       if(t<tick) return;
       tick=t+NAV.tick;
-      if(t>=measureAt){
-        measureAt=t+NAV.measure;
-        measureObstacles();
-      }
       const {key,target}=quests.snapshot();
       questTarget=null;
       let boss=null,questRange=Infinity,crippled=null,crippledRange=Infinity;

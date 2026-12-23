@@ -9,7 +9,8 @@ export async function test(name,lv,{seconds=300,speed=5,id='brig'}={}){
   g.give(gates[0]+hull.gold,gates[1]+hull.gems);g.teleport(178,2);await w(400);g.unlockGate();g.teleport(312,2);await w(400);g.unlockGate();
   g.teleport(...PORT.yard);
   g.setQuest(hull.quest);
-  if(!g.state().ownedShips.includes(id)&&!g.buyShip(id)) throw new Error('Could not buy event test ship');
+  for(let i=0;i<20&&!g.state().ownedShips.includes(id)&&!g.buyShip(id);i++){g.teleport(...PORT.yard);await w(100);}
+  if(!g.state().ownedShips.includes(id)) throw new Error('Could not buy event test ship');
   if(g.state().activeShip!==id&&!g.switchShip(id)) throw new Error('Could not equip event test ship');
   g.setLevels([lv,lv,lv,lv]);g.startEvent(name);
   (await import('./bot.js')).run({speed,minutes:seconds/60,optionalEvents:true});

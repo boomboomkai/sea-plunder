@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
+import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ORIGINAL_EVENTS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
 import { totalRank } from './progression.js';
 import { createFormationPilot,moveEscort } from './formation.js';
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { labelFor } from './enemies.js';
 import { screenPosition } from './vfx.js';
-import { createSovereign } from './sovereignVisual.js';
+import { armGeometry,createSovereign } from './sovereignVisual.js';
+import { createWhale,landingProgress } from './whaleVisual.js';
 import { bearing, distance } from './math.js';
 
 const polar=(p,a,r)=>({x:p.x+Math.sin(a)*r,z:p.z+Math.cos(a)*r});
@@ -32,6 +33,7 @@ export function trophyStyle(clears){
   if(Object.hasOwn(clears,'maelstrom')) Object.assign(style,{trim:E.maelstrom.trim,hullColor:E.maelstrom.hullColor});
   if(Object.hasOwn(clears,'armada')) style.flag=E.armada.flag;
   if(Object.hasOwn(clears,'sovereign')) style.sailColor=E.sovereign.sailColor;
+  if(Object.hasOwn(clears,'whale')) style.whaleBone=true;
   return style;
 }
 
@@ -120,7 +122,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   const marker=mesh(root,disk,translucent(0x9b57cd,.26),0,E.warningY,0,E.marker,1,E.marker);
   const puff=new THREE.Object3D();
   const puffShade=new THREE.Color();
-  function makeStorm(){
+  function makeStorm(parent=world){
     const clouds=new THREE.InstancedMesh(cloudPuff,cloud,32);
     for(let i=0;i<clouds.count;i++){
       const cluster=Math.floor(i/4),offset=i%4;
@@ -132,19 +134,21 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       clouds.setMatrixAt(i,puff.matrix);
     }
     clouds.instanceMatrix.needsUpdate=true;
-    world.add(clouds);
+    parent.add(clouds);
     return clouds;
   }
   root.visible=false;
 
   let siteId=0;
   function form(next,t){
+    if(preload&&!preload.manual&&preload.name!==next) discard();
     if(key!==next) siteId++;
     key=next;
     rotateAt=t+E.rotation;
     root.visible=!!next;
     if(next) root.position.set(E[next].x,0,E[next].z);
   }
+  const whaleUnlocked=()=>ORIGINAL_EVENTS.every(id=>Object.hasOwn(data.eventClears,id));
   const elapsed=t=>data.stats.time??t;
   const remaining=(name,t)=>Object.hasOwn(data.eventClears,name)?Math.max(0,data.eventClears[name]+E.cooldown-elapsed(t)):0;
 
@@ -161,20 +165,100 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     });
   }
 
-  function shipAt(p,stats,ghost,size,name){
+  function buildShip(parent,p,stats,ghost,size){
     const style=ghost?{ghost:E.ghost,scale:size,sailColor:0x7ee7b4,sailAccent:0x9bffba,hullColor:0x316c59,trim:0x73ffc1,flag:true}:{};
-    const ship=new Ship(scene,{...p,tier:size>1?4:2,stats:{...E.escort,...stats},style});
+    return new Ship(parent,{...p,tier:size>1?4:2,stats:{...E.escort,...stats},style});
+  }
+  function shipAt(p,stats,ghost,size,name){
+    const ship=fight.ready?.ships.shift()??buildShip(scene,p,stats,ghost,size);
+    if(ship.scene!==scene){
+      ship.scene=scene;
+      scene.add(ship.root);
+    }
     Object.assign(ship,{...p,zoneIndex:2,debug:true,eventShip:true,home:p,nextFlame:0,name,armor:stats.armor,lastDamageAt:fight.started});
     ship.root.position.set(p.x,0,p.z);
     ships.push(ship);
     return ship;
   }
+  let preload=null;
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  function discard(){
+    const job=preload;
+    preload=null;
+    // r170 polls material properties until compileAsync settles.
+    job.promise.finally(()=>{
+      for(const ship of job.ships) ship.dispose();
+      for(const part of job.parts) part.geometry.dispose();
+      job.visual?.dispose();
+      job.clouds?.dispose();
+    });
+  }
+  function prepare(name,manual=false){
+    if(fight||!EVENT_KEYS.includes(name)||!fx.warm) return Promise.resolve(false);
+    if(preload?.name===name){
+      preload.manual ||= manual;
+      return preload.promise;
+    }
+    if(preload) discard();
+    const job=preload={name,manual,ships:[],parts:[]};
+    job.promise=build(job).catch(()=>{
+      if(preload===job) discard();
+      return false;
+    });
+    return job.promise;
+  }
+  async function build(job){
+    const s=E[job.name],ghost=job.name==='armada';
+    if(job.name==='whale'){
+      await frame();
+      if(preload!==job) return false;
+      const group=new THREE.Group();
+      job.visual=createWhale(s.foamHeight);
+      job.model=job.visual.root;
+      group.add(job.model);
+      job.visual.update('breach',0,.69);
+      await fx.warm(group,()=>preload===job);
+    } else if(job.name==='sovereign'){
+      for(let i=0;i<s.arms.count;i++){
+        await frame();
+        if(preload!==job) return false;
+        job.parts.push(armGeometry());
+      }
+      await frame();
+      if(preload!==job) return false;
+      const group=new THREE.Group();
+      job.model=new THREE.Group();
+      job.effects=new THREE.Group();
+      job.arms=Array.from({length:s.arms.count},()=>({root:new THREE.Group()}));
+      group.add(job.model,job.effects,...job.arms.map(a=>a.root));
+      job.visual=createSovereign(job.model,world,job.arms,job.parts,job.effects);
+      await fx.warm(group,()=>preload===job);
+    } else {
+      const escorts=ghost?s.escorts:s.pirates;
+      for(let i=ghost?-1:0;i<escorts.count;i++){
+        await frame();
+        if(preload!==job) return false;
+        const group=new THREE.Group();
+        const ship=buildShip(group,{x:0,z:0},i<0?s:escorts,ghost,i<0?s.size:1);
+        job.ships.push(ship);
+        if(i<0){
+          mesh(group,sphere,shield);
+          mesh(group,disk,mist);
+        } else if(!ghost&&i===0) job.clouds=makeStorm(group);
+        await fx.warm(group,()=>preload===job);
+      }
+    }
+    return preload===job;
+  }
   function start(name,t){
     if(fight||player.hp===0||!EVENT_KEYS.includes(name)||remaining(name,t)>0) return false;
+    if(preload&&preload.name!==name) discard();
+    const ready=preload;
+    preload=null;
     form(name,t);
     root.visible=false;
     const s=E[name];
-    fight={started:t,hitsTaken:player.hitsTaken,phase:1,boss:null,adds:[],kraken:[],arms:[],models:[],
+    fight={ready,started:t,hitsTaken:player.hitsTaken,phase:1,boss:null,adds:[],kraken:[],arms:ready?.arms??[],models:[],
       attack:t+(s.lightning?.recast??s.wave?.recast??0),chargeAt:Infinity,charge:null,wave:null,slow:false};
     world.position.set(s.x,0,s.z);
     notice={text:s.name,until:t+E.notice,kind:'start'};
@@ -200,14 +284,32 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       }
       return true;
     }
-    const model=new THREE.Group();
+    if(name==='whale') fight.visual=ready?.visual??createWhale(s.foamHeight);
+    const model=fight.visual?.root??ready?.model??new THREE.Group();
     scene.add(model);
     const boss=target({x:s.x,z:s.z,name:s.boss},s.hp,s.armor,s.size,model);
     model.position.set(s.x,0,s.z);
     fight.boss=boss;
     targets.push(boss);
-    if(name==='maelstrom'){
-      fight.clouds=makeStorm();
+    if(name==='whale'){
+      const f=fight;
+      f.action='swim';
+      f.attack=t+s.interval;
+      f.next='breach';
+      boss.length=s.length;
+      for(const plate of f.visual.plates){
+        const part=target({name:'鐵甲板'},s.plate.hp,s.plate.armor,s.plate.size,plate);
+        f.adds.push(part);
+        targets.push(part);
+      }
+      Object.defineProperties(boss,{
+        plateCount:{get:()=>f.adds.reduce(countAlive,0)},
+        damageMultiplier:{get:()=>s.multipliers[boss.plateCount]*(f.action==='exhausted'?s.vulnerable:1)}
+      });
+      whale(s,t,0);
+    } else if(name==='maelstrom'){
+      fight.clouds=ready?.clouds??makeStorm();
+      if(ready?.clouds) world.add(fight.clouds);
       for(let i=0;i<s.pirates.count;i++){
         const pirate=shipAt(polar(s,TAU*i/s.pirates.count,E.formation),s.pirates,false,1,'菁英海盜');
         pirate.level=s.pirates.level;
@@ -218,9 +320,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       }
     } else {
       for(let i=0;i<s.arms.count;i++){
-        const a=TAU*i/s.arms.count,p=polar(s,a,s.arms.reach),group=new THREE.Group();
+        const a=TAU*i/s.arms.count,p=polar(s,a,s.arms.reach),group=fight.arms[i]?.root??new THREE.Group();
         scene.add(group);
-        const arm=target({...p,name:'觸手'},s.arms.hp,s.arms.armor,1.7,group);
+        const arm=target(Object.assign(fight.arms[i]??{},p,{name:'觸手'}),s.arms.hp,s.arms.armor,1.7,group);
         group.position.set(p.x,0,p.z);
         arm.next=t+i*s.arms.recast/s.arms.count;
         arm.angle=a;
@@ -228,9 +330,10 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
         arm.label.el.classList.add('tentacle-hp');
         arm.label.el.querySelector('.enemy-meta').remove();
         targets.push(arm);
-        fight.arms.push(arm);
+        fight.arms[i]=arm;
       }
-      fight.visual=createSovereign(model,world,fight.arms);
+      if(ready?.effects) world.add(ready.effects);
+      fight.visual=ready?.visual??createSovereign(model,world,fight.arms,ready?.parts);
     }
     return true;
   }
@@ -240,21 +343,32 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     const name=key,s=E[key];
     const {boss,arms,kraken,clouds,visual,hitsTaken}=fight;
     combat.removeShips(ships);
-    for(const ship of ships) ship.dispose();
+    const retired=ships.slice();
+    for(const ship of retired) scene.remove(ship.root);
     for(const actor of kraken) monsters.removeEvent(actor);
-    for(const part of targets) scene.remove(part.root);
+    for(const part of targets){
+      part.disabled=true;
+      scene.remove(part.root);
+    }
+    fight.sector?.dispose();
     for(const arm of arms) arm.label.el.remove();
     ships.length=targets.length=hazards.length=0;
     world.clear();
-    clouds?.dispose();
-    visual?.dispose();
+    const dispose=()=>{
+      for(const ship of retired) ship.dispose();
+      clouds?.dispose();
+      visual?.dispose();
+    };
+    if(fight.ready) fight.ready.promise.finally(dispose);
+    else dispose();
     for(const {model} of fight.models) model.dispose();
     flashEnd=-Infinity;
     player.speedFactor=1;
     fight=null;
     if(!won){
       notice=null;
-      root.visible=true;
+      if(name==='whale'&&!whaleUnlocked()) form(null,t-E.rotation);
+      else root.visible=true;
       fx.toast('挑戰失敗');
       return true;
     }
@@ -277,7 +391,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   function circle(type,p,spec,t,from=null,owner=null){
     const mark=mesh(world,ring,warning,p.x-world.position.x,E.warningY,p.z-world.position.z,spec.radius,1,spec.radius);
     const projectile=from&&mesh(world,sphere,lavaMaterial,0,0,0,.63);
-    hazards.push({type,...p,radius:spec.radius,damage:spec.damage,start:t,end:t+spec.warning,mark,projectile,from,owner});
+    const hazard={type,...p,radius:spec.radius,damage:spec.damage,start:t,end:t+spec.warning,mark,projectile,from,owner};
+    hazards.push(hazard);
+    return hazard;
   }
   function advanceHazards(t){
     for(let i=hazards.length-1;i>=0;i--){
@@ -291,6 +407,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       }
       world.remove(h.mark);
       if(h.projectile) world.remove(h.projectile);
+      if(h.fill) world.remove(h.fill);
       hazards.splice(i,1);
       if(h.owner&&(!alive(h.owner)||h.owner.disabled)) continue;
       if(h.type==='lightning') fx.sound('lightning');
@@ -314,7 +431,10 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
         vfx.emit('fire',x,waveHeight(x,z,t),z);
       }
       vfx.emit('splash',x,waveHeight(x,z,t),z);
-      if(distance(player,h)<=h.radius) hurt(h.damage,t);
+      if(distance(player,h)>h.radius) continue;
+      if(h.type==='tail'&&Math.cos(bearing(h,player)-h.angle)<h.cosHalf) continue;
+      if(h.type==='spout'&&h.volley.hits++>=E.whale.spout.cap) continue;
+      hurt(h.damage,t);
     }
   }
   function fleet(s,t,dt){
@@ -416,6 +536,130 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       if(r===s.wave.radius){world.remove(wave.model);fight.wave=null;}
     }
   }
+  const countAlive=(n,part)=>n+Number(alive(part));
+  const platePosition=new THREE.Vector3();
+  function safeWater(x,z,s){
+    if(Math.hypot(x-s.x,z-s.z)>E.leave-s.margin||Math.hypot(x,z)>WORLD.edge-s.margin) return false;
+    for(const c of circles) if(Math.hypot(x-c.x,z-c.z)<c.r+s.margin) return false;
+    return true;
+  }
+  function patrol(b,s,dt){
+    const d=distance(b,player),a=bearing(b,player),gap=s.margin+(player.radius??0);
+    const course=a+Math.PI/2-clamp((d-s.orbit)/s.orbit,-1,1);
+    const step=Math.min(dt*s.speed,s.margin/2);
+    for(let i=0;i<16;i++){
+      const angle=d<gap?a+Math.PI+i*TAU/16:course+i*TAU/16;
+      const r=d<gap?gap:step;
+      const x=(d<gap?player:b).x+Math.sin(angle)*r,z=(d<gap?player:b).z+Math.cos(angle)*r;
+      if(!safeWater(x,z,s)||Math.hypot(x-player.x,z-player.z)<gap-.001) continue;
+      b.x=x;b.z=z;
+      b.heading=d<gap?angle+Math.PI/2:angle;
+      break;
+    }
+  }
+  // Attacks land where the ship is heading, so holding one course is not a free dodge.
+  const ahead=lead=>({x:player.x+(player.vx??0)*lead,z:player.z+(player.vz??0)*lead});
+  function dive(f,s,t,second){
+    f.action='dive';
+    f.second=second;
+    f.mark=circle('breach',ahead(s.breach.lead),s.breach,t);
+    for(const part of targets) part.disabled=part.submerged=true;
+  }
+  function whaleAttack(f,b,s,t){
+    if(f.next==='breach') return dive(f,s,t,false);
+    if(f.next==='tail'&&distance(b,player)<=s.tail.radius){
+      f.action='tail';
+      const a=bearing(b,player),half=s.tail.angle*TAU/720;
+      b.heading=a+Math.PI;
+      f.sector??=new THREE.CircleGeometry(s.tail.radius,40,-Math.PI/2-half,2*half).rotateX(-Math.PI/2);
+      const mark=mesh(world,f.sector,path,b.x-s.x,E.warningY,b.z-s.z);
+      mark.rotation.y=a;
+      f.mark={...s.tail,type:'tail',x:b.x,z:b.z,angle:a,cosHalf:Math.cos(half),mark,start:t,end:t+s.tail.warning};
+      hazards.push(f.mark);
+      f.next='spout';
+    } else {
+      f.action='spout';
+      const volley={hits:0},center=ahead(s.spout.lead);
+      for(let i=0;i<s.spout.count;i++){
+        const p=polar(center,i*2.4,s.spout.spread*Math.sqrt(i/s.spout.count));
+        f.mark=circle('spout',p,s.spout,t);
+        f.mark.volley=volley;
+      }
+      f.next='breach';
+    }
+  }
+  function whale(s,t,dt){
+    const f=fight,b=f.boss;
+    if(f.phase===1&&b.hp<s.hp*s.phase){
+      f.phase=2;
+      f.phaseAt=t;
+      if(f.action==='swim') f.attack=t+(f.attack-t)*s.rageInterval;
+      fx.sound('enrage');
+    }
+    const interval=s.interval*(f.phase===2?s.rageInterval:1);
+    if(f.action==='swim'){
+      patrol(b,s,dt);
+      if(t>=f.attack) whaleAttack(f,b,s,t);
+    }
+    const h=f.mark;
+    if(f.action==='dive'){
+      if(t<h.start+s.breach.track){
+        h.x=player.x+(player.vx??0)*s.breach.lead;h.z=player.z+(player.vz??0)*s.breach.lead;
+        h.mark.position.set(h.x-s.x,E.warningY,h.z-s.z);
+      } else {
+        f.action='breach';
+        h.fill=mesh(world,disk,path,h.x-s.x,E.warningY-.01,h.z-s.z,h.radius,1,h.radius);
+        // Approach from below. Keep the impact marker fixed even beside a shore.
+        landing: for(let i=0;i<=s.margin*3;i++){
+          for(let j=0;j<16;j++){
+            const a=bearing(h,s)+j*TAU/16,x=h.x+i*Math.sin(a),z=h.z+i*Math.cos(a);
+            if(safeWater(x,z,s)){b.x=x;b.z=z;break landing;}
+          }
+        }
+      }
+    }
+    if(f.action==='breach'&&t>=h.end){
+      for(const part of targets) part.disabled=part.submerged=false;
+      if(f.phase===2&&!f.second) f.action='recovery';
+      else {
+        f.action='exhausted';
+        f.next='tail';
+        f.restEnd=h.end+s.rest;
+      }
+    }
+    // The approved splash begins at frame .62. Keep its follow-through after impact.
+    const progress=h?(t-h.end)*landingProgress/s.breach.lock+landingProgress:0;
+    if(f.action==='recovery'&&progress>=1) dive(f,s,t,true);
+    if((f.action==='exhausted'&&t>=f.restEnd)||((f.action==='tail'||f.action==='spout')&&t>=h.end)){
+      f.action='swim';
+      f.attack=t+interval;
+    }
+    let state=f.action,p=0;
+    if(state==='dive') p=.83*(t-f.mark.start)/s.breach.track;
+    else if(state==='breach'||state==='recovery'||(state==='exhausted'&&progress<1)){
+      state='breach';
+      p=progress;
+    } else if(state==='exhausted') p=1-(f.restEnd-t)/s.rest;
+    else if(state==='tail'||state==='spout') p=(t-h.start)/(h.end-h.start);
+    else if(f.phase===2){state='enraged';p=Math.min(1,t-f.phaseAt);}
+    if(f.action==='exhausted'&&distance(b,player)<s.margin+(player.radius??0)){
+      // Ease away instead of blocking the ship at the landing point.
+      const a=bearing(player,b),r=Math.min(s.speed*dt,s.margin);
+      const x=b.x+Math.sin(a)*r,z=b.z+Math.cos(a)*r;
+      if(safeWater(x,z,s)){b.x=x;b.z=z;}
+      else patrol(b,s,dt);
+    }
+    // Join the submerged end of the dive to the rising breach without surfacing at lock.
+    const depth=state==='breach'?-5*(1-THREE.MathUtils.smoothstep(p,0,.2)):0;
+    b.root.position.set(b.x,depth,b.z);
+    b.root.rotation.y=b.heading;
+    f.visual.update(state,t,p,f.adds,s.plate.breakTime);
+    b.root.updateWorldMatrix(true,true);
+    for(const part of f.adds){
+      platePosition.setFromMatrixPosition(part.root.matrixWorld);
+      part.x=platePosition.x;part.z=platePosition.z;part.heading=b.heading;
+    }
+  }
   function step(t,dt){
     if(fight){
       const s=E[key];
@@ -424,25 +668,32 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       if(ships.length) fleet(s,t,dt);
       if(key==='maelstrom') maelstrom(s,t,dt);
       if(key==='sovereign') sovereign(s,t,dt);
+      if(key==='whale') whale(s,t,dt);
       advanceHazards(t);
       if(player.hp===0||!alive(player)) clear(t,false);
       return;
     }
     if(data.quest.index<E.unlockQuest&&totalRank(data.activeShip,data.levels)<E.unlockRank) return;
     const quest=quests.snapshot().key;
-    const forced=EVENT_KEYS.find(name=>quest==='event:'+name);
+    const forced=ORIGINAL_EVENTS.find(name=>quest==='event:'+name);
     if(forced){
       const next=remaining(forced,t)===0?forced:null;
       if(key!==next) form(next,t);
     } else if(t>=rotateAt){
       const order=EVENT_KEYS.map((_,i)=>EVENT_KEYS[(cursor+i)%EVENT_KEYS.length]);
-      const eligible=order.filter(name=>remaining(name,t)===0);
+      const available=order.filter(name=>name!=='whale'||whaleUnlocked());
+      const eligible=available.filter(name=>remaining(name,t)===0);
       const next=eligible.find(name=>!Object.hasOwn(data.eventClears,name))??eligible[0]??null;
       form(next,t);
       if(next) cursor=(EVENT_KEYS.indexOf(next)+1)%EVENT_KEYS.length;
-      else rotateAt=t+Math.min(...EVENT_KEYS.map(name=>remaining(name,t)));
+      else rotateAt=t+Math.min(...available.map(name=>remaining(name,t)));
     }
-    if(key&&player.hp>0&&alive(player)&&distance(player,E[key])<=E.start) start(key,t);
+    const range=key?distance(player,E[key]):Infinity;
+    if(preload&&!preload.manual&&(range>E.leave+15||!alive(player))) discard();
+    if(key&&player.hp>0&&alive(player)){
+      if(range<=E.start) start(key,t);
+      else if(range<=E.leave&&!preload) prepare(key);
+    }
   }
   function render(t,dt,camera,night=0){
     marker.material.opacity=.22+.13*Math.sin(t*2.6);
@@ -462,7 +713,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       shield.uniforms.time.value=t;
       mist.uniforms.time.value=t;
       fight.curse.position.set(boss.x-world.position.x,0,boss.z-world.position.z);
-    } else {
+    } else if(key==='sovereign'){
       boss.root.position.set(boss.x,waveHeight(boss.x,boss.z,t),boss.z);
       boss.root.rotation.y=bearing(boss,player);
       fight.visual.update(t,t-fight.started,fight.phase,t-(fight.phaseAt??t),hazards);
@@ -492,20 +743,20 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   const describe=part=>({x:part.x,z:part.z,hp:part.hp,maxHp:part.stats.hp,name:part.name??part.spec?.name,level:part.level,dead:!alive(part)});
   function hud(t){
     return {
-      key,boss:fight?.boss??null,phase:fight?.phase??0,
+      key,action:fight?.action,plateCount:fight?.boss?.plateCount,boss:fight?.boss??null,phase:fight?.phase??0,
       notice:notice&&t<notice.until?notice:key&&!fight?{text:'⚠ '+E[key].forming,kind:'forming'}:null,
       shielded:key==='armada'&&!!fight&&fight.boss.damageMultiplier<1,
       slowed:!!fight?.slow,flash:t<flashEnd
     };
   }
   return {
-    ships,targets,step,render,start,hud,finish:t=>clear(t,true),
+    ships,targets,step,render,start,prepare,hud,finish:t=>clear(t,true),
     activeBoss:()=>fight?.boss??null,
     waterStorm(){
       if(fight&&key==='maelstrom'){
         const {x,z,pullRadius}=E.maelstrom;
         Object.assign(waterStorm,{x,z,radius:pullRadius,mode:1});
-      } else if(fight?.phase===2){
+      } else if(key==='sovereign'&&fight?.phase===2){
         const {x,z}=fight.boss;
         Object.assign(waterStorm,{x,z,radius:64,mode:2});
       } else return null;

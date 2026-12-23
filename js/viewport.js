@@ -8,6 +8,10 @@ export function measureViewport() {
   viewport.height = surface.clientHeight;
 }
 
+// An iPhone home-screen app reports a viewport shorter than the display, which left bands at both ends
+// of the rotated game. Its real length is only available from screen.height.
+if (navigator.standalone) document.documentElement.style.setProperty('--screen-long', `${Math.max(screen.width, screen.height)}px`);
+
 function lockLandscape() {
   screen.orientation?.lock?.('landscape-primary').catch(() => {});
 }

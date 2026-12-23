@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v25';
+const CACHE = 'sea-plunder-v26';
 // Audio is large and rarely changes, so it outlives shell releases. Rename an audio file
 // (or bump this name) when its content changes.
 const MEDIA_CACHE = 'sea-plunder-media-v1';
@@ -66,6 +66,7 @@ const SHELL = [
   'js/config.js',
   'js/economy.js',
   'js/endless.js',
+  'js/weekly.js',
   'js/enemies.js',
   'js/events.js',
   'js/exploration.js',
@@ -75,6 +76,7 @@ const SHELL = [
   'js/haptics.js',
   'js/joystick.js',
   'js/main.js',
+  'js/errorLog.js',
   'js/math.js',
   'js/mergeStatic.js',
   'js/minimap.js',
@@ -87,8 +89,11 @@ const SHELL = [
   'js/save.js',
   'js/ship.js',
   'js/shipModel.js',
+  'js/ramShipModel.js',
   'js/shipyard.js',
   'js/sovereignVisual.js',
+  'js/whaleVisual.js',
+  'js/visualKit.js',
   'js/splash.js',
   'js/tutorial.js',
   'js/ui.js',

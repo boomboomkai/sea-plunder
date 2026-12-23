@@ -17,7 +17,11 @@ export const FLEET = {
   schooner:{name:'雙桅縱帆船',tier:2,plan:'schooner',hp:125,cargo:26,speed:10,turn:1.72,guns:2,gold:450,gems:0,quest:6,zone:1},
   frigate:{name:'三桅巡防艦',tier:3,plan:'frigate',hp:165,cargo:34,speed:9.6,turn:1.82,guns:3,gold:1400,gems:3,quest:8,zone:1},
   galleon:{name:'重型戰列艦',tier:4,plan:'galleon',hp:230,cargo:46,speed:8.8,turn:1.86,guns:4,gold:5500,gems:8,quest:12,zone:2},
-  brig:{name:'傳說旗艦',tier:2,plan:'schooner',hp:142,cargo:28,speed:10.4,turn:1.62,guns:2,cooldown:.8,gold:8200,gems:12,quest:15,zone:2}
+  brig:{name:'傳說旗艦',tier:2,plan:'schooner',hp:142,cargo:28,speed:10.4,turn:1.62,guns:2,cooldown:.8,gold:8200,gems:12,quest:15,zone:2},
+  ram:{name:'破浪撞角艦',tier:2,plan:'ram',rankAs:'brig',hpScale:1.3,cargoScale:.8,speedBonus:.6,turn:1.5,guns:2,cooldown:.8/.6,gold:30000,gems:30,quest:0,zone:2}
+};
+export const RAM = {
+  threshold:.7,cosAngle:Math.cos(Math.PI/6),power:9,cooldown:4,retain:.45,push:4,reach:4.58,animation:2.4
 };
 export const FLEET_ORDERS = {
   prices:[[1800,4],[4500,9],[9000,16]],
@@ -232,6 +236,15 @@ export const EVENTS = {
     flag:true, guns:3, damage:15, cooldown:3, shield:.25, regenDelay:5, regen:.015,
     curseRadius:18, speedFactor:.7, escorts:{count:3,hp:1500,armor:35,guns:2,damage:14}
   },
+  whale:{
+    name:'鐵甲巨鯨來襲', boss:'鐵甲巨鯨', forming:'鐵甲巨鯨正在靠近', x:310,z:245,
+    hp:10000,armor:50,size:2.3,length:15,gold:90000,gems:50,trophy:'鯨骨船首像',
+    phase:.5,interval:3,rageInterval:.8,orbit:15,speed:7,margin:9,foamHeight:.72,rest:6.5,vulnerable:1.6,
+    plate:{hp:900,armor:20,size:1.1,breakTime:.75},multipliers:[1,.7,.45,.25,.1],
+    breach:{radius:9,track:1.2,lock:.9,lead:.65,damage:230,get warning(){return this.track+this.lock;}},
+    tail:{radius:18,angle:130,warning:1.1,damage:150},
+    spout:{radius:3.5,count:12,warning:1.3,damage:75,cap:2,spread:10,lead:.9}
+  },
   sovereign:{
     name:'深淵海神覺醒', boss:'深淵海神', forming:'深淵海神正在甦醒', x:150,z:-365,
     hp:16000, armor:50, size:6, gold:70000, gems:40, trophy:'海神金帆', sailColor:0xd5a02b,
@@ -242,7 +255,8 @@ export const EVENTS = {
     returnSpeed:9
   }
 };
-export const EVENT_KEYS = ['maelstrom','armada','sovereign'];
+export const ORIGINAL_EVENTS = ['maelstrom','armada','sovereign'];
+export const EVENT_KEYS = [...ORIGINAL_EVENTS,'whale'];
 
 export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, haptics:true, showFps:false };
 export const TUTORIAL_GUIDE = {
@@ -281,7 +295,7 @@ export const ACHIEVEMENTS = [
   ['wave10','通過無盡海域第 10 波','bestWave',10,'sail',8]
 ].map(([id,title,stat,goal,icon,gems])=>({id,title,stat,goal,icon,gems}));
 
-export const TROPHIES = [...EVENT_KEYS.map((id,i)=>({id,title:EVENTS[id].trophy,icon:['hull','flag','sail'][i]})),
+export const TROPHIES = [...EVENT_KEYS.map((id,i)=>({id,title:EVENTS[id].trophy,icon:['hull','flag','sail','whale'][i]})),
   {id:'bounty',title:'黑潮女王號懸賞',icon:'skull'}];
 
 export const DAILY = {
@@ -352,4 +366,23 @@ export const WEATHER = {
   rainSpeed:24, rainLength:.75, rainOpacity:.48, rainColor:0xc9e3ff,
   lightningInterval:[8,19], lightningTime:.16, lightningPower:.68,
   lanternColor:0xffb963, lanternPower:2.4, harborPadding:8,
+};
+
+export const WEEKLY = {
+  waves:5, waveOffset:1,
+  first:{gold:15000,gems:20}, repeat:{gold:2000,gems:0},
+  rules:[
+    {name:'半帆令',description:'最高只能使用半帆。',sailLimit:1},
+    {name:'雙倍艦隊',description:'敵船加倍，最多 8 艘，耐久降至 60%。',ships:2,maxShips:8,hp:.6},
+    {name:'單舷作戰',description:'只有右舷火砲能開火。',side:-1},
+    {name:'海怪狂潮',description:'每波只有 2 隻海怪。',ships:0,monsters:2},
+    {name:'玻璃大砲',description:'敵我造成的傷害都加倍。',damage:2},
+    {name:'限時掃蕩',description:'240 秒內清完五波，休息不計時。',seconds:240}
+  ],
+  flags:[
+    {id:'anchor',name:'紅錨',weeks:1,color:0x901e28},
+    {id:'skull',name:'金骷髏',weeks:3,color:0x382437},
+    {id:'trident',name:'海藍三叉戟',weeks:6,color:0x064d85},
+    {id:'crown',name:'黑金皇冠',weeks:10,color:0x121215}
+  ]
 };
