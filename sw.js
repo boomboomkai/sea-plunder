@@ -1,10 +1,10 @@
-const CACHE = 'sea-plunder-v23';
+const CACHE = 'sea-plunder-v24';
+// Audio is large and rarely changes, so it outlives shell releases. Rename an audio file
+// (or bump this name) when its content changes.
+const MEDIA_CACHE = 'sea-plunder-media-v1';
 const SCOPE = new URL(self.registration.scope);
 const INDEX = new URL('index.html', SCOPE).href;
-const PRECACHE = [
-  'assets/ambience/amb_harbor.mp3',
-  'assets/ambience/amb_sea.mp3',
-  'assets/ambience/amb_storm.mp3',
+const SHELL = [
   'assets/apple-touch-icon.png',
   'assets/favicon-32.png',
   'assets/icon-192.png',
@@ -21,6 +21,88 @@ const PRECACHE = [
   'assets/icons/sail_full.webp',
   'assets/icons/sail_half.webp',
   'assets/icons/sail_quarter.webp',
+  'assets/splash/bomb_left.webp',
+  'assets/splash/bomb_right.webp',
+  'assets/ui/btn_blue_normal.webp',
+  'assets/ui/btn_blue_pressed.webp',
+  'assets/ui/btn_green_normal.webp',
+  'assets/ui/btn_green_pressed.webp',
+  'assets/ui/btn_locked.webp',
+  'assets/ui/btn_pause.webp',
+  'assets/ui/btn_red_normal.webp',
+  'assets/ui/btn_red_pressed.webp',
+  'assets/ui/chest_closed.webp',
+  'assets/ui/chest_open.webp',
+  'assets/ui/hpbar_frame.webp',
+  'assets/ui/hpbar_frame_top.webp',
+  'assets/ui/hud_gold.webp',
+  'assets/ui/hud_socket.webp',
+  'assets/ui/icon_coins.webp',
+  'assets/ui/icon_gem.webp',
+  'assets/ui/icon_star.webp',
+  'assets/ui/icon_star_empty.webp',
+  'assets/ui/laurel.webp',
+  'assets/ui/logo_emblem.webp',
+  'assets/ui/panel_clean.webp',
+  'assets/ui/panel_close.webp',
+  'assets/ui/panel_small.webp',
+  'assets/ui/plaque_title.webp',
+  'assets/ui/ribbon_red.webp',
+  'assets/ui/tab_normal.webp',
+  'assets/ui/tab_selected.webp',
+  'css/hud.css',
+  'fonts/body-bold.woff2',
+  'fonts/body.woff2',
+  'fonts/title.woff2',
+  'index.html',
+  'js/audio.js',
+  'js/autoQuality.js',
+  'js/autopilot.js',
+  'js/backup.js',
+  'js/boarding.js',
+  'js/chart-art.js',
+  'js/chart.js',
+  'js/combat.js',
+  'js/config.js',
+  'js/economy.js',
+  'js/endless.js',
+  'js/enemies.js',
+  'js/events.js',
+  'js/exploration.js',
+  'js/fleet.js',
+  'js/fog.js',
+  'js/formation.js',
+  'js/haptics.js',
+  'js/joystick.js',
+  'js/main.js',
+  'js/math.js',
+  'js/mergeStatic.js',
+  'js/minimap.js',
+  'js/monsters.js',
+  'js/navigation.js',
+  'js/ocean.js',
+  'js/progression.js',
+  'js/quests.js',
+  'js/retention.js',
+  'js/save.js',
+  'js/ship.js',
+  'js/shipModel.js',
+  'js/shipyard.js',
+  'js/sovereignVisual.js',
+  'js/splash.js',
+  'js/tutorial.js',
+  'js/ui.js',
+  'js/update.js',
+  'js/vfx.js',
+  'js/viewport.js',
+  'js/world.js',
+  'manifest.webmanifest',
+  'vendor/three.module.min.js',
+];
+const MEDIA = [
+  'assets/ambience/amb_harbor.mp3',
+  'assets/ambience/amb_sea.mp3',
+  'assets/ambience/amb_storm.mp3',
   'assets/music/bgm_boss.mp3',
   'assets/music/bgm_event.mp3',
   'assets/music/bgm_sail.mp3',
@@ -59,94 +141,47 @@ const PRECACHE = [
   'assets/sfx/unload.mp3',
   'assets/sfx/upgrade.mp3',
   'assets/sfx/water_miss.mp3',
-  'assets/splash/bomb_left.webp',
-  'assets/splash/bomb_right.webp',
-  'assets/ui/btn_blue_normal.webp',
-  'assets/ui/btn_blue_pressed.webp',
-  'assets/ui/btn_green_normal.webp',
-  'assets/ui/btn_green_pressed.webp',
-  'assets/ui/btn_locked.webp',
-  'assets/ui/btn_pause.webp',
-  'assets/ui/btn_red_normal.webp',
-  'assets/ui/btn_red_pressed.webp',
-  'assets/ui/chest_closed.webp',
-  'assets/ui/chest_open.webp',
-  'assets/ui/hpbar_frame.webp',
-  'assets/ui/hpbar_frame_top.webp',
-  'assets/ui/hud_gold.webp',
-  'assets/ui/hud_socket.webp',
-  'assets/ui/icon_coins.webp',
-  'assets/ui/icon_gem.webp',
-  'assets/ui/icon_star.webp',
-  'assets/ui/icon_star_empty.webp',
-  'assets/ui/laurel.webp',
-  'assets/ui/logo_emblem.webp',
-  'assets/ui/panel_clean.webp',
-  'assets/ui/panel_close.webp',
-  'assets/ui/panel_small.webp',
-  'assets/ui/plaque_title.webp',
-  'assets/ui/ribbon_red.webp',
-  'assets/ui/tab_normal.webp',
-  'assets/ui/tab_selected.webp',
-  'css/hud.css',
-  'fonts/body-bold.woff2',
-  'fonts/body.woff2',
-  'fonts/title.woff2',
-  'index.html',
-  'js/audio.js',
-  'js/autopilot.js',
-  'js/boarding.js',
-  'js/chart-art.js',
-  'js/chart.js',
-  'js/combat.js',
-  'js/config.js',
-  'js/economy.js',
-  'js/endless.js',
-  'js/enemies.js',
-  'js/events.js',
-  'js/exploration.js',
-  'js/fleet.js',
-  'js/fog.js',
-  'js/formation.js',
-  'js/joystick.js',
-  'js/main.js',
-  'js/math.js',
-  'js/minimap.js',
-  'js/monsters.js',
-  'js/navigation.js',
-  'js/ocean.js',
-  'js/progression.js',
-  'js/quests.js',
-  'js/retention.js',
-  'js/save.js',
-  'js/ship.js',
-  'js/shipModel.js',
-  'js/shipyard.js',
-  'js/sovereignVisual.js',
-  'js/splash.js',
-  'js/tutorial.js',
-  'js/ui.js',
-  'js/vfx.js',
-  'js/viewport.js',
-  'js/world.js',
-  'manifest.webmanifest',
-  'vendor/three.module.min.js',
-].map(path => new Request(new URL(path, SCOPE), { cache: 'reload' }));
+];
+const isMedia = path => /^assets\/(music|ambience|sfx)\//.test(path);
+const fresh = path => new Request(new URL(path, SCOPE), { cache: 'reload' });
+
+// The shell installs all-or-nothing. Audio is best effort: a missing track never blocks a release.
+async function installMedia() {
+  const cache = await caches.open(MEDIA_CACHE);
+  await Promise.all(MEDIA.map(async path => {
+    try {
+      if (!await cache.match(new URL(path, SCOPE))) await cache.add(fresh(path));
+    } catch (error) {
+      console.warn('音訊稍後再下載', path);
+    }
+  }));
+}
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE)));
+  const shell = caches.open(CACHE).then(cache => cache.addAll(SHELL.map(fresh)));
+  event.waitUntil(shell);
+});
+
+// The page asks for this, so a running game never switches version by itself.
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'CACHE_MEDIA') event.waitUntil(installMedia());
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith('sea-plunder-') && key !== CACHE)
+    await Promise.all(keys.filter(key => key.startsWith('sea-plunder-') && key !== CACHE && key !== MEDIA_CACHE)
       .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
 
-async function fetchAndCache(cache, request, key) {
+// Everything comes from this release's own cache, so versions never mix.
+async function cacheFirst(request, cacheName, key = request) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(key, { ignoreSearch: true });
+  if (cached) return cached;
   const response = await fetch(request);
   if (response.status === 200) {
     try {
@@ -158,24 +193,6 @@ async function fetchAndCache(cache, request, key) {
   return response;
 }
 
-async function networkFirst(request, key) {
-  const cache = await caches.open(CACHE);
-  try {
-    const response = await fetchAndCache(cache, new Request(request, { cache: 'no-cache' }), key);
-    if (response.ok) return response;
-    return await cache.match(key) ?? response;
-  } catch (error) {
-    const cached = await cache.match(key);
-    if (cached) return cached;
-    throw error;
-  }
-}
-
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE);
-  return await cache.match(request) ?? fetchAndCache(cache, request, request);
-}
-
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
@@ -183,11 +200,9 @@ self.addEventListener('fetch', event => {
       !url.pathname.startsWith(SCOPE.pathname) || request.headers.has('Range')) return;
 
   const path = url.pathname.slice(SCOPE.pathname.length);
-  if (path === '' || path === 'index.html') {
-    event.respondWith(networkFirst(request, INDEX));
-  } else if (/^js\/[^/]+\.js$/.test(path)) {
-    event.respondWith(networkFirst(request, request));
-  } else if (path === 'manifest.webmanifest' || /^(assets|css|fonts|vendor)\//.test(path)) {
-    event.respondWith(cacheFirst(request));
+  if (path === '' || path === 'index.html') event.respondWith(cacheFirst(request, CACHE, INDEX));
+  else if (isMedia(path)) event.respondWith(cacheFirst(request, MEDIA_CACHE));
+  else if (path === 'manifest.webmanifest' || /^(js|assets|css|fonts|vendor)\//.test(path)) {
+    event.respondWith(cacheFirst(request, CACHE));
   }
 });

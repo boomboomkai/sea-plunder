@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
+import { VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
@@ -20,7 +20,11 @@ import { createChart } from './chart.js';
 import { createMinimap } from './minimap.js';
 import { createAudio } from './audio.js';
 import { showStudioSplash } from './splash.js';
-import { cleanSave,loadSave,writeSave,eraseSave } from './save.js';
+import { cleanSave,loadSave,writeSave,eraseSave,serializeSave,replaceSave,restoreImportBackup } from './save.js';
+import { encodeBackup } from './backup.js';
+import { createUpdater } from './update.js';
+import { createHaptics } from './haptics.js';
+import { loadAutoQuality,saveAutoQuality } from './autoQuality.js';
 import { createRetention } from './retention.js';
 import { createEndless } from './endless.js';
 import { createTutorial } from './tutorial.js';
@@ -32,13 +36,8 @@ const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
 enableLandscapeFullscreen();
 const debug=new URLSearchParams(location.search).get('debug')==='1';
-if(!debug&&'serviceWorker' in navigator&&
-   (location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))){
-  navigator.serviceWorker.register(new URL('../sw.js',import.meta.url)).catch(error=>{
-    console.warn('離線快取註冊失敗',error);
-  });
-}
 const previous=loadSave(),data=previous??cleanSave();
+const haptics=createHaptics(data.settings);
 const audio=createAudio(data.settings,{studioSplash:!debug});
 if(debug) get('studio-splash').remove();
 else showStudioSplash(get('studio-splash'),audio);
@@ -77,8 +76,10 @@ const focus=new THREE.Vector2(player.x,player.z);
 let lastYardAutoOpen=-Infinity;
 let active=false,started=false,saving=true,now=0,seaTime=0,lastFrame,fps=60,lastSave=0;
 const FALLBACK_FPS=24,FALLBACK_DURATION=8;
-let verySlow=0,adaptiveFallback=false,disableRain=false;
-let timeScale=1,slow=0,lowQuality=null,adaptive=false,zoomLeft=0,boardingSlow=0,sinkLeft=0,stopUntil=0,hurtLeft=0,bossSpawned=false,victoryAt=Infinity,bossShip=null;
+const rememberedQuality=loadAutoQuality();
+let verySlow=0,adaptiveFallback=rememberedQuality==='fallback',disableRain=false,shadowTurn=false;
+if(adaptiveFallback) renderer.shadowMap.enabled=sun.castShadow=false;
+let timeScale=1,slow=0,lowQuality=null,adaptive=rememberedQuality!==null,zoomLeft=0,boardingSlow=0,sinkLeft=0,stopUntil=0,hurtLeft=0,bossSpawned=false,victoryAt=Infinity,bossShip=null;
 
 const stops=[];
 function hitstop(){
@@ -141,7 +142,9 @@ const fx={
   upgraded(){if(feel()) zoomLeft=FEEL.zoomTime;if(data.tutorial===TUTORIAL.upgrade) tutorialStage(TUTORIAL.done);},
   toast:text=>ui.toast(text,now),yard:()=>ui.yard(now),
   feel,flashes:()=>feel()&&!lowQuality,heavyShip:ship=>ship===bossShip||ship===events.activeBoss(),
+  volley:()=>haptics.play('fire'),
   hurt(damage,heavy=false){
+    haptics.play(player.hp===0?'crippled':heavy||damage>=player.stats.hp*HAPTICS.heavyDamage?'heavy':'hurt');
     if(!feel()) return;
     hurtLeft=FEEL.hurtTime;
     vfx.flash(player);
@@ -194,6 +197,7 @@ const fx={
   },
   boarded(type,level){
     retention.record('boarded');
+    haptics.play('boarded');
     countSunk(type);
     if(data.tutorial===TUTORIAL.board||data.tutorial===TUTORIAL.combat) tutorialStage(TUTORIAL.unload);
     if(feel()){
@@ -217,7 +221,13 @@ function countSunk(type){
   retention.record('sunk');
   if(type==='merchant'||type==='sloop'||type==='galleon') retention.record(type);
 }
-const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,fx);
+const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,{
+  ...fx,
+  sound(name,...rest){
+    if(['upgrade','ship_buy','ship_repair'].includes(name)) haptics.play('reward');
+    return audio.play(name,...rest);
+  }
+});
 const quests=createQuests(data,reward=>{
   economy.credit(reward.gold,reward.gems,false);
   ui.toast((reward.chapter??reward.title)+'・完成',now,Boolean(reward.chapter));
@@ -380,6 +390,14 @@ function spawnBoss(){
   }
 }
 
+// Swaps in another save. The page must not write its own state again before it reloads.
+function swapSave(replace){
+  save();
+  saving=false;
+  if(replace()){location.reload();return true;}
+  saving=true;
+  return false;
+}
 function restart(){
   saving=false;
   if(eraseSave()) location.reload();
@@ -398,8 +416,12 @@ const ui=createUI(data,player,quests,gates,{
     retention.check();
     spawnBoss();
     save();
+    navigator.storage?.persist?.().catch(()=>{});
     if(data.quest.index>=QUESTS.length&&!data.victorySeen) ui.victory();
   },
+  exportSave:()=>encodeBackup(serializeSave(economy.saveState())),
+  importSave:state=>swapSave(()=>replaceSave(state)),
+  undoImport:()=>swapSave(restoreImportBackup),
   click:()=>audio.play('click'),upgrade:economy.upgrade,save,restart,
   retention,endless,
   shipyard:economy,
@@ -419,13 +441,27 @@ const ui=createUI(data,player,quests,gates,{
   settings(key){
     if(key==='quality'){
       slow=verySlow=0;
+      adaptive=adaptiveFallback=false;
+      saveAutoQuality(null);
       resize();
+    } else if(key==='haptics'){
+      if(data.settings.haptics) haptics.play('reward');
+      else haptics.stop();
     } else if(key==='controlMode') joystick.setEnabled(active&&!document.hidden);
     else audio.sync();
     save();
   }
 },!!previous);
 joystick.setEnabled(false);
+get('sail-control').addEventListener('pointerdown',event=>{
+  if(event.target.closest('button')) haptics.play('tap');
+},{passive:true});
+if(!debug&&'serviceWorker' in navigator&&location.protocol==='https:'||new URLSearchParams(location.search).get('sw')==='1'){
+  createUpdater({onTitle:()=>ui.mode==='title',beforeReload:save,notify:ui.updateReady});
+} else if('serviceWorker' in navigator&&['localhost','127.0.0.1'].includes(location.hostname)){
+  // Local development always reads the files on disk; add ?sw=1 to test offline and updates.
+  navigator.serviceWorker.getRegistrations().then(list=>list.forEach(item=>item.unregister())).catch(()=>{});
+}
 window.addEventListener('pointerdown',audio.unlock,{passive:true});
 window.addEventListener('keydown',audio.unlock);
 document.addEventListener('visibilitychange',()=>{
@@ -433,7 +469,10 @@ document.addEventListener('visibilitychange',()=>{
   slow=verySlow=0;
   joystick.setEnabled(active&&!document.hidden);
   audio.setHidden(document.hidden);
-  if(document.hidden) save();
+  if(document.hidden){
+    haptics.stop();
+    save();
+  }
 });
 window.addEventListener('pagehide',save);
 
@@ -460,8 +499,13 @@ function resize(){
   const {quality}=data.settings;
   setQuality(quality==='low'||(quality==='auto'&&(adaptive||width<QUALITY.width)));
   disableRain=quality==='low'||(quality==='auto'&&adaptiveFallback);
-  renderer.shadowMap.enabled=quality!=='low';
-  sun.castShadow=quality!=='low';
+  // Turning shadows off recompiles every material, about a second on a slow phone. When the automatic
+  // fallback happens mid-game, fade them out instead; the next launch starts without them.
+  const faded=disableRain&&quality!=='low';
+  if(!faded) renderer.shadowMap.enabled=sun.castShadow=quality!=='low';
+  sun.shadow.intensity=faded?0:1;
+  renderer.shadowMap.autoUpdate=!lowQuality;
+  renderer.shadowMap.needsUpdate=true;
   renderer.setPixelRatio(disableRain?QUALITY.manualDpr:Math.min(devicePixelRatio,lowQuality?QUALITY.dpr:VIEW.dpr));
   renderer.setSize(width,height,false);
 }
@@ -564,16 +608,24 @@ function frame(stamp){
   const raw=lastFrame===undefined?0:(stamp-lastFrame)/1000;
   const previousStamp=lastFrame??stamp;
   lastFrame=stamp;
-  const real=Math.min(raw,VIEW.maxDelta);
+  const real=Math.min(raw,VIEW.maxFrame);
   if(raw>0){
     fps+=(1/raw-fps)*(1-Math.exp(-raw*UI.fpsEase));
     if(data.settings.quality==='auto'){
       if(!adaptive){
         slow=fps<QUALITY.fps?slow+raw:0;
-        if(slow>=QUALITY.duration){adaptive=true;resize();}
+        if(slow>=QUALITY.duration){
+          adaptive=true;
+          if(active) saveAutoQuality('low');
+          resize();
+        }
       } else if(!adaptiveFallback){
         verySlow=fps<FALLBACK_FPS?verySlow+raw:0;
-        if(verySlow>=FALLBACK_DURATION){adaptiveFallback=true;resize();}
+        if(verySlow>=FALLBACK_DURATION){
+          adaptiveFallback=true;
+          if(active) saveAutoQuality('fallback');
+          resize();
+        }
       }
     }
   }
@@ -638,6 +690,8 @@ function frame(stamp){
     tutorial.render(now,camera,!endless.active);
     ui.update(now,dt,camera,fps);
   }
+  // Low quality redraws shadows every second frame; between those the old map still fits the world.
+  if(lowQuality&&!disableRain&&(shadowTurn=!shadowTurn)) renderer.shadowMap.needsUpdate=true;
   renderer.render(scene,camera);
 }
 

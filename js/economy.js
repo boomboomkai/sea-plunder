@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, VIEW, NAV, FLEET, PAINT, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
+import { mergeStatic } from './mergeStatic.js';
 import { screenPosition, spriteIcon } from './vfx.js';
 import { playerStats,upgradeCost,equipmentLevels,equipmentKeys,makeShipInstance,cleanShipName } from './progression.js';
 export { playerStats } from './progression.js';
@@ -121,6 +122,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
     timber(x,2.8,0,.3,.22,5.8);
   }
   timber(0,.35,-2.6,5.1,.42,.6);
+  mergeStatic(dock);
   let nextUnload=0,fullAt=-Infinity,batch=0,unloading=false,wasInYard=false;
   function piece(rare=false) {
     const reused=free.pop();

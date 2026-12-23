@@ -16,8 +16,8 @@ screen.orientation?.addEventListener?.('change', lockLandscape);
 window.addEventListener('orientationchange', lockLandscape);
 portrait.addEventListener?.('change', lockLandscape);
 
-export function toGamePoint(clientX, clientY) {
-  const { left, right, top } = surface.getBoundingClientRect();
+export function toGamePoint(clientX, clientY, rect = surface.getBoundingClientRect()) {
+  const { left, right, top } = rect;
   if (!portrait.matches) return { x: clientX - left, y: clientY - top };
   return { x: clientY - top, y: right - clientX };
 }

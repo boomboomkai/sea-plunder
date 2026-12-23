@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PORT, NAV, ENEMIES, QUESTS } from './config.js';
 import { spriteIcon } from './vfx.js';
 import { distance } from './math.js';
-import { viewport, toGamePoint } from './viewport.js';
+import { surface, viewport, toGamePoint } from './viewport.js';
 
 export function createNavigation(layer,bounds,player,brains,quests,gates,economy,data,monsters=[],eventSite=()=>null) {
   const markers=Array.from({length:NAV.hostiles+6},()=>{
@@ -16,7 +16,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     face.append(arrow,label);
     node.append(face);
     layer.append(node);
-    return {node,arrow,label,x:0,z:0};
+    return {node,arrow,label,x:0,z:0,sized:'',width:0,height:0};
   });
   const home={x:PORT.unload[0],z:PORT.unload[1]},yard={x:PORT.yard[0],z:PORT.yard[1]};
   const point=new THREE.Vector3();
@@ -25,13 +25,22 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   // HUD pieces the edge arrows must never cover.
   const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#tutorial-pop';
   const obstacles=[];
+  let measureAt=-Infinity;
+  const remeasure=()=>{measureAt=-Infinity;};
+  window.addEventListener('resize',remeasure);
+  document.addEventListener('click',remeasure);
   function measureObstacles(){
+    left=bounds.offsetLeft+NAV.offset;
+    right=bounds.offsetLeft+bounds.offsetWidth-NAV.offset;
+    top=bounds.offsetTop+NAV.offset;
+    bottom=bounds.offsetTop+bounds.offsetHeight-NAV.offset;
+    const rect=surface.getBoundingClientRect();
     obstacles.length=0;
     for(const element of document.querySelectorAll(blockers)){
       if(element.hidden||!element.getClientRects().length) continue;
       const r=element.getBoundingClientRect();
       if(r.width<1||r.height<1) continue;
-      const a=toGamePoint(r.left,r.top),b=toGamePoint(r.right,r.bottom);
+      const a=toGamePoint(r.left,r.top,rect),b=toGamePoint(r.right,r.bottom,rect);
       obstacles.push({l:Math.min(a.x,b.x),r:Math.max(a.x,b.x),t:Math.min(a.y,b.y),b:Math.max(a.y,b.y)});
     }
   }
@@ -78,10 +87,19 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     if(marker.node.dataset.color!==color){
       marker.label.firstElementChild.firstElementChild.setAttribute('href','#sp-'+{green:'anchor',red:'skull',gold:'coin',purple:'flag'}[color]);
     }
-    marker.label.lastElementChild.textContent=`${showLabel?label+'・':''}${Math.round(distance(target,player))} 公尺`;
-    const labelInset=Math.max(0,marker.node.offsetWidth/2-NAV.offset);
+    const text=`${showLabel?label+'・':''}${Math.round(distance(target,player))} 公尺`;
+    if(marker.label.lastElementChild.textContent!==text) marker.label.lastElementChild.textContent=text;
+    // Measure again only when the label can have changed width.
+    const sized=[text.replace(/\d/g,'0'),color,viewport.width].join('|');
+    if(marker.sized!==sized||!marker.width){
+      marker.sized=sized;
+      marker.node.dataset.color=color;
+      marker.width=marker.node.offsetWidth;
+      marker.height=marker.node.offsetHeight;
+    }
+    const labelInset=Math.max(0,marker.width/2-NAV.offset);
     const placed=avoid(THREE.MathUtils.clamp(x,left+labelInset,right-labelInset),THREE.MathUtils.clamp(y,top,bottom),
-      Math.max(NAV.offset,marker.node.offsetWidth/2),Math.max(NAV.offset,marker.node.offsetHeight/2),cx,cy);
+      Math.max(NAV.offset,marker.width/2),Math.max(NAV.offset,marker.height/2),cx,cy);
     marker.x=placed.x;
     marker.y=placed.y;
     marker.node.dataset.color=color;
@@ -97,11 +115,10 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
       layer.hidden=false;
       if(t<tick) return;
       tick=t+NAV.tick;
-      left=bounds.offsetLeft+NAV.offset;
-      right=bounds.offsetLeft+bounds.offsetWidth-NAV.offset;
-      top=bounds.offsetTop+NAV.offset;
-      bottom=bounds.offsetTop+bounds.offsetHeight-NAV.offset;
-      measureObstacles();
+      if(t>=measureAt){
+        measureAt=t+NAV.measure;
+        measureObstacles();
+      }
       const {key,target}=quests.snapshot();
       questTarget=null;
       let boss=null,questRange=Infinity,crippled=null,crippledRange=Infinity;

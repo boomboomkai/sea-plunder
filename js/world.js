@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TAU, WORLD as W, WEATHER as A, VIEW } from './config.js';
 import { waveHeight } from './ocean.js';
+import { mergeStatic } from './mergeStatic.js';
 
 const C = W.colors;
 const materials = new Map();
@@ -135,7 +136,7 @@ function floating(scene,[x,z,type]) {
     box(group,0xffed9d,0,.39,.45,.2,.22,.10);
     box(group,C.gold,0,.62,.46,.09,.09,.06);
   }
-  return group;
+  return mergeStatic(group);
 }
 
 export function createWorld(scene) {
@@ -154,12 +155,14 @@ export function createWorld(scene) {
     return group;
   });
   const {lantern,lamps,beam}=port(islands[0]);
+  for(const island of islands) mergeStatic(island,[lamps]);
   for(const [x,z,r] of W.rocks) {
     const group=new THREE.Group();
     group.position.set(x,0,z);
     scene.add(group);
     part(group,facets,C.rock,-r*.18,.1,0,r*.83,r*.83,r*.83).rotation.set(.22,x,.35);
     part(group,facets,0x9bb2aa,r*.46,-.1,r*.24,r*.62,r*.52,r*.63).rotation.y=z;
+    mergeStatic(group);
   }
   const floats=W.flotsam.map(spec=>({group:floating(scene,spec),type:spec[2],ready:0}));
   return {

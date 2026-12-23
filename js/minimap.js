@@ -5,7 +5,9 @@ const islands=[WORLD.home,...WORLD.islands];
 export function createMinimap(button,{player,data,ships,escorts,monsters,events,endless,gates,economy,navigation,exploration}){
   const canvas=button.querySelector('canvas'),ctx=canvas.getContext('2d');
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  let expanded=false,lastDraw=-Infinity;
+  let expanded=false,lastDraw=-Infinity,size=0;
+  // Reading clientWidth while drawing would force a layout; the observer runs after layout.
+  new ResizeObserver(()=>{size=canvas.clientWidth;}).observe(canvas);
   button.addEventListener('click',()=>{
     expanded=!expanded;
     button.setAttribute('aria-pressed',String(expanded));
@@ -20,7 +22,6 @@ export function createMinimap(button,{player,data,ships,escorts,monsters,events,
     update(stamp,t){
       if(stamp-lastDraw<100) return;
       lastDraw=stamp;
-      const size=canvas.clientWidth;
       if(!size) return;
       const pixels=Math.round(size*Math.min(devicePixelRatio||1,2));
       if(canvas.width!==pixels||canvas.height!==pixels){

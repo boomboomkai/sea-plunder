@@ -144,6 +144,7 @@ export function cleanSave(raw={}) {
       quality:['auto','high','low'].includes(raw.settings?.quality)?raw.settings.quality:SETTINGS.quality,
       sensitivity:Math.max(SETTINGS.minSensitivity,Math.min(SETTINGS.maxSensitivity,number(raw.settings?.sensitivity,SETTINGS.sensitivity))),
       shake:typeof raw.settings?.shake==='boolean'?raw.settings.shake:SETTINGS.shake,
+      haptics:typeof raw.settings?.haptics==='boolean'?raw.settings.haptics:SETTINGS.haptics,
       showFps:typeof raw.settings?.showFps==='boolean'?raw.settings.showFps:SETTINGS.showFps,
       master:volume(raw.settings?.master,AUDIO.master),sfx:volume(raw.settings?.sfx,AUDIO.sfx),music:volume(raw.settings?.music,AUDIO.music),
       muted:raw.settings?.muted===true,sfxOn:raw.settings?.sfxOn!==false,musicOn:raw.settings?.musicOn!==false
@@ -172,20 +173,44 @@ function migrateV1(raw){
   return data;
 }
 
+export function parseSave(raw) {
+  if(!Number.isInteger(raw?.version)||raw.version<1||raw.version>SAVE.version) return null;
+  return raw.version===1?migrateV1(raw):cleanSave(raw);
+}
+
 export function loadSave() {
-  try {
-    const raw=JSON.parse(localStorage.getItem(SAVE.key));
-    if(raw?.version===SAVE.version) return cleanSave(raw);
-    if([2,3,4,5,6,7,8,9].includes(raw?.version)) return cleanSave(raw);
-    if(raw?.version===1) return migrateV1(raw);
-  } catch { /* Storage can be disabled or the record can be corrupt. */ }
-  return null;
+  try { return parseSave(JSON.parse(localStorage.getItem(SAVE.key))); }
+  catch { return null; /* Storage can be disabled or the record can be corrupt. */ }
+}
+
+export function serializeSave(state) {
+  const {levels,tier,activeShip,...record}=state;
+  return JSON.stringify(record);
 }
 
 export function writeSave(state) {
-  const {levels,tier,activeShip,...record}=state;
-  try { localStorage.setItem(SAVE.key,JSON.stringify(record)); return true; }
+  try { localStorage.setItem(SAVE.key,serializeSave(state)); return true; }
   catch { return false; }
+}
+
+const BEFORE_IMPORT='seaPlunder.beforeImport';
+export function hasImportBackup() {
+  try { return localStorage.getItem(BEFORE_IMPORT)!==null; }
+  catch { return false; }
+}
+// Replaces the save and keeps the old one, so an import can be undone.
+export function replaceSave(state) {
+  try {
+    const old=localStorage.getItem(SAVE.key);
+    if(old!==null) localStorage.setItem(BEFORE_IMPORT,old);
+  } catch { return false; }
+  return writeSave(state);
+}
+export function restoreImportBackup() {
+  try {
+    const old=parseSave(JSON.parse(localStorage.getItem(BEFORE_IMPORT)));
+    return old?replaceSave(old):false;
+  } catch { return false; }
 }
 
 export function eraseSave() {

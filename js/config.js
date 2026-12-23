@@ -1,5 +1,5 @@
 export const TAU = Math.PI * 2;
-export const VIEW = { dpr: 2, fov: 43, near: .1, far: 420, height: 44, follow: 4.8, fog: [92, 235], sky: 0xa0e8ed, shadow: 1024, shadowSpan: 43, sun: [-29, 48, 23], sunPower: 2.1, ambient: 1.65, shadowBias: -.00028, maxDelta: .04, visibleDistance: 115 };
+export const VIEW = { dpr: 2, fov: 43, near: .1, far: 420, height: 44, follow: 4.8, fog: [92, 235], sky: 0xa0e8ed, shadow: 1024, shadowSpan: 43, sun: [-29, 48, 23], sunPower: 2.1, ambient: 1.65, shadowBias: -.00028, maxDelta: .04, visibleDistance: 115, maxFrame: .1 };
 export const WATER = { size: 380, segments: 154, snap: 8, shallow: 12, foam: 1.6, foamSpeed: 1.5, foamNoise: 13, foamThreshold: .67, bands: 4.5, glint: .24, waves: [[.24,.23,.14,1.35],[.16,-.11,.34,1.85],[.07,.51,-.25,2.55]], deep: 0x087fa7, blue: 0x13b7ce, shallowColor: 0x52dfc9, foamColor: 0xd9fff5 };
 export const WORLD = {
   home: [-12,-11,12], start: [5,8], startHeading: -.67,
@@ -127,8 +127,8 @@ export const GATES = {
   approach:15, gap:7, buoySpacing:19, bounce:2.6, braking:3, opening:1.5, messageRepeat:2.4,
   boss:{x:405,z:85,level:15,hpScale:1.15,scale:1.26,sailColor:0x231b26,sailAccent:0xd1a452,trim:0xe8ac42}
 };
-export const NAV = { hostiles:3, range:160, tick:.12, offset:19, labelHeight:1.2 };
-export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45 };
+export const NAV = { hostiles:3, range:160, tick:.12, measure:.5, offset:19, labelHeight:1.2 };
+export const QUALITY = { width:700, fps:40, duration:3, shadow:512, segments:80, dpr:1.25, manualDpr:1, particles:.45, memoryDays:14 };
 export const TUTORIAL = { sail:0, combat:1, board:2, unload:3, upgrade:4, done:5 };
 export const SAVE = { key:'seaPlunder.v1', version:10, interval:5 };
 export const FLOW = { hudStep:.08, coinEase:7, toast:2.8, chapterToast:4.5, orbit:.21, orbitRadius:40, debugScale:20, introHint:8, rewardFlight:.62, steps:20, thudMin:1.6, thudMax:8 };
@@ -140,9 +140,9 @@ export const BOUNTY = { after:12, gold:2600, gems:12 };
 export const QUESTS = [
   ['撈取 5 個漂流物資','pickup',5,40,0],
   ['回港完成第一次卸貨','unload',30,60,0],
-  ['在造船廠升級任意船艦裝備 2 次','upgrade',2,90,0],
-  ['擊沉或登船掠奪 3 艘商船','merchant',3,120,1],
-  ['將單桅帆船的貨艙升到 Lv.4','cargo',4,180,2],
+  ['在造船廠升級任意船艦裝備 2 次','upgrade',2,140,0],
+  ['擊沉或登船掠奪 3 艘商船','merchant',3,200,1],
+  ['將單桅帆船的貨艙升到 Lv.4','cargo',4,300,2],
   ['解鎖骷髏海峽','gate',1,250,2],
   ['將單桅帆船的火砲升到 Lv.4','cannon',4,300,2],
   ['擊沉或登船掠奪 5 艘巡邏海盜船','sloop',5,500,3],
@@ -244,7 +244,7 @@ export const EVENTS = {
 };
 export const EVENT_KEYS = ['maelstrom','armada','sovereign'];
 
-export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, showFps:false };
+export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, haptics:true, showFps:false };
 export const TUTORIAL_GUIDE = {
   pulse:3.5, ring:2.6, height:5, edgeInset:.68, completeTime:1.1,
   sailHints:{wheel:'左下調帆、旋轉右下舵輪',joystick:'左下調帆、拖曳海面轉向'},
@@ -314,6 +314,20 @@ export const FEEL = {
   sinkBurst:2.5, zoomTime:.24, zoomAmount:.10,
   damagePopTime:.22, damagePopStart:.62, damagePopOvershoot:1.7, critScale:1.55,
   muzzleSmoke:1.4, muzzleFlash:1.35,
+};
+
+// Vibration patterns in milliseconds; higher priority interrupts lower.
+export const HAPTICS = {
+  gap:70, heavyDamage:.18,
+  events:{
+    tap:{pattern:[8],priority:0},
+    fire:{pattern:[14],priority:1},
+    hurt:{pattern:[28],priority:2},
+    reward:{pattern:[18,45,28],priority:3},
+    heavy:{pattern:[65],priority:4},
+    boarded:{pattern:[25,40,25,40,60],priority:5},
+    crippled:{pattern:[120,60,180],priority:6}
+  }
 };
 
 export const WEATHER = {

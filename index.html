@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/hud.css">
+  <link rel="stylesheet" href="./css/hud.css?v=24">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_green_normal.webp">
@@ -238,6 +238,11 @@
     </header>
     <div id="daily-list" role="tabpanel" aria-labelledby="daily-login-tab" tabindex="0"></div>
   </section>
+  <div id="update-notice" role="status" hidden>
+    <strong>有新版本</strong>
+    <button id="update-now" class="primary-button" type="button">更新</button>
+    <button id="update-later" type="button">稍後</button>
+  </div>
   <div id="menu-backdrop" aria-hidden="true"></div>
   <dialog id="menu" class="panel" aria-modal="true" aria-labelledby="menu-title">
     <div class="panel-sheet">
@@ -255,6 +260,7 @@
         <label>控制方式 <select id="control-mode"><option value="wheel">舵輪</option><option value="joystick">搖桿</option></select></label>
         <label>靈敏度 <input id="sensitivity" type="range"><output id="sensitivity-value"></output></label>
         <button id="toggle-shake" class="lever" type="button"></button>
+        <button id="toggle-haptics" class="lever" type="button"></button>
         <button id="toggle-fps" class="lever" type="button"></button>
         <button id="toggle-sfx" class="lever" type="button"></button>
         <button id="toggle-music" class="lever" type="button"></button>
@@ -264,6 +270,7 @@
         <label>音樂音量 <input id="music-volume" type="range" min="0" max="1" step="0.01"></label>
         <button id="help-open" type="button">操作說明</button>
         <button id="install-open-pause" type="button">全螢幕教學</button>
+        <button id="backup-open" type="button">備份存檔</button>
         <button id="restart-open" class="danger-button" type="button">重新開始</button>
       </div>
       <div id="achievements-content" class="menu-content" hidden>
@@ -306,8 +313,9 @@
         <p><strong>貨艙與卸貨</strong>　戰利品會存入貨艙。帶著貨物回港，在卸貨圈內減速，即可卸貨換取金幣。</p>
         <p><strong>造船廠</strong>　各船獨立升級與塗裝。停靠造船廠即可購買或更換船艦。擁有第二艘船後，可在艦隊頁面編入護衛艦。</p>
         <p><strong>海域閘門</strong>　靠近閘門可查看解鎖費用，支付所需的金幣與寶石後即可前往下一片海域。</p>
-        <p><strong>死亡懲罰</strong>　沉船後會在港灣重生，失去一半貨物。散落的貨物可駛回拾取。</p>
-        <p><strong>港灣修復</strong>　駛入安全的港灣，船體耐久會自動恢復。</p>
+        <p><strong>重創</strong>　耐久歸零不會沉船，但航速與裝填會變慢。請盡快回港修理。</p>
+        <p><strong>修理</strong>　停靠造船廠，在「修理」頁面花費金幣即可恢復耐久。</p>
+        <p><strong>備份存檔</strong>　進度只存在這台裝置的瀏覽器裡。在暫停選單匯出存檔碼，就能保存或搬到其他裝置。</p>
         <button id="help-back" type="button">返回</button>
       </div>
       <div id="install-content" class="menu-content" hidden>
@@ -332,6 +340,33 @@
         <button id="install-native" class="primary-button" type="button" hidden>一鍵安裝到主畫面</button>
         <button id="install-done" class="primary-button" type="button">我已設定好</button>
         <button id="install-later" type="button">稍後再說</button>
+      </div>
+      <div id="backup-content" class="menu-content" hidden>
+        <p id="backup-status" role="status"></p>
+        <section>
+          <h3>匯出</h3>
+          <textarea id="backup-code" readonly rows="2" spellcheck="false" aria-label="目前的存檔碼"></textarea>
+          <div class="backup-actions">
+            <button id="backup-copy" class="primary-button" type="button">複製存檔碼</button>
+            <button id="backup-download" class="primary-button" type="button">下載檔案</button>
+          </div>
+        </section>
+        <section>
+          <h3>匯入</h3>
+          <textarea id="backup-input" rows="2" spellcheck="false" autocomplete="off" placeholder="在這裡貼上存檔碼" aria-label="要匯入的存檔碼"></textarea>
+          <div class="backup-actions">
+            <button id="backup-check" class="primary-button" type="button">讀取存檔碼</button>
+            <button id="backup-pick" class="primary-button" type="button">選擇檔案</button>
+            <input id="backup-file" type="file" accept=".txt,text/plain" aria-label="存檔檔案" hidden>
+          </div>
+          <div id="backup-confirm" hidden>
+            <strong id="backup-summary"></strong>
+            <p>匯入後會取代目前的進度。原本的存檔會保留一份，可以還原。</p>
+            <button id="backup-apply" class="danger-button" type="button">確定匯入</button>
+          </div>
+        </section>
+        <button id="backup-undo" type="button" hidden>還原匯入前的存檔</button>
+        <button id="backup-back" type="button">返回</button>
       </div>
       <div id="restart-content" class="menu-content" hidden>
         <p>確定要清除目前的航行紀錄並重新開始嗎？</p>

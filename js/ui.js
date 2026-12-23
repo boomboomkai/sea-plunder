@@ -6,6 +6,9 @@ import { achievementProgress } from './retention.js';
 import { toGamePoint } from './viewport.js';
 import { FLEET_TACTICS, fleetTypes } from './config.js';
 import { createShipyard } from './shipyard.js';
+import { decodeBackup } from './backup.js';
+import { hasImportBackup } from './save.js';
+import { hapticsSupported } from './haptics.js';
 
 const get=id=>document.getElementById(id);
 const coins=new Intl.NumberFormat('zh-TW');
@@ -22,7 +25,8 @@ const money=value=>{
 };
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
 
-const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'造船廠',help:'操作說明',restart:'重新開始',install:'全螢幕遊玩',victory:'傳說海盜王'};
+const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'造船廠',help:'操作說明',restart:'重新開始',backup:'備份存檔',install:'全螢幕遊玩',victory:'傳說海盜王'};
+const subPages=['help','restart','achievements','install','backup'];
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
@@ -249,7 +253,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   function settings(){
     const s=data.settings;
-    for(const [id,on,label] of [['toggle-sfx',s.sfxOn,'音效'],['toggle-music',s.musicOn,'音樂'],['toggle-mute',s.muted,'全域靜音'],['toggle-shake',s.shake,'鏡頭震動'],['toggle-fps',s.showFps,'顯示幀數']]){
+    for(const [id,on,label] of [['toggle-sfx',s.sfxOn,'音效'],['toggle-music',s.musicOn,'音樂'],['toggle-mute',s.muted,'全域靜音'],['toggle-shake',s.shake,'鏡頭震動'],['toggle-haptics',s.haptics,'手機震動'],['toggle-fps',s.showFps,'顯示幀數']]){
       const el=get(id);
       el.textContent=`${label} ${on?'開啟':'關閉'}`;
       el.setAttribute('aria-pressed',String(on));
@@ -323,6 +327,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       settings();
     }
     if(next==='achievements') showcase();
+    if(next==='backup') resetBackup();
     if(next==='quest-log') refreshQuestLog();
     if(!menu.open){
       content.inert=true;
@@ -439,7 +444,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('gate-unlock').addEventListener('click',()=>gates.unlock());
   for(const id of ['resume','close-menu','victory-continue']) get(id).addEventListener('click',()=>{
     if(mode==='victory'){data.victorySeen=true;actions.save();}
-    if(mode==='help'||mode==='restart'||mode==='achievements'||mode==='install') back();
+    if(subPages.includes(mode)) back();
     else close();
   });
   get('achievements-open').addEventListener('click',()=>open('achievements'));
@@ -499,6 +504,77 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('restart-open').addEventListener('click',()=>open('restart'));
   for(const id of ['restart-back','help-back']) get(id).addEventListener('click',back);
   get('restart-confirm').addEventListener('click',actions.restart);
+
+  // Save backup: a text code the player can keep or carry to another device.
+  const backupCode=get('backup-code'),backupInput=get('backup-input'),backupStatus=get('backup-status');
+  const backupConfirm=get('backup-confirm');
+  let incoming=null;
+  function backupSay(text,bad=false){
+    backupStatus.textContent=text;
+    backupStatus.toggleAttribute('data-bad',bad);
+  }
+  function resetBackup(){
+    incoming=null;
+    backupCode.value=actions.exportSave();
+    backupInput.value='';
+    backupConfirm.hidden=true;
+    get('backup-undo').hidden=!hasImportBackup();
+    backupSay('');
+  }
+  function checkBackup(){
+    const {error,data:save,summary}=decodeBackup(backupInput.value);
+    incoming=save??null;
+    backupConfirm.hidden=!save;
+    backupSay(error??'',!!error);
+    if(!save) return;
+    get('backup-summary').textContent=`金幣 ${coins.format(summary.gold)}・寶石 ${coins.format(summary.gems)}・任務 ${Math.min(summary.quest,QUESTS.length)}／${QUESTS.length}・船艦 ${summary.ships} 艘`;
+    backupConfirm.scrollIntoView({block:'nearest'});
+  }
+  get('backup-open').addEventListener('click',()=>open('backup'));
+  get('backup-back').addEventListener('click',back);
+  get('backup-copy').addEventListener('click',async()=>{
+    try {
+      await navigator.clipboard.writeText(backupCode.value);
+      backupSay('已複製存檔碼，貼到記事本或傳給自己保存。');
+    } catch {
+      backupCode.focus();
+      backupCode.select();
+      backupSay('無法自動複製，已幫你全選，請手動複製。');
+    }
+  });
+  get('backup-download').addEventListener('click',()=>{
+    const now=new Date(),pad=value=>String(value).padStart(2,'0');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([backupCode.value],{type:'text/plain'}));
+    link.download=`sea-plunder-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}.txt`;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+    backupSay('存檔檔案已下載。');
+  });
+  get('backup-pick').addEventListener('click',()=>get('backup-file').click());
+  get('backup-file').addEventListener('change',async event=>{
+    const [file]=event.target.files;
+    event.target.value='';
+    if(!file) return;
+    if(file.size>1000000){backupSay('檔案太大，這不是怒海掠奪者的存檔。',true);return;}
+    try{backupInput.value=await file.text();}
+    catch{backupSay('無法讀取這個檔案。',true);return;}
+    checkBackup();
+  });
+  get('backup-check').addEventListener('click',checkBackup);
+  backupInput.addEventListener('input',()=>{incoming=null;backupConfirm.hidden=true;backupSay('');});
+  get('backup-apply').addEventListener('click',()=>{
+    if(incoming&&!actions.importSave(incoming)) backupSay('無法寫入存檔。請確認瀏覽器允許本機儲存。',true);
+  });
+  get('backup-undo').addEventListener('click',()=>{
+    if(!actions.undoImport()) backupSay('無法還原匯入前的存檔。',true);
+  });
+  get('toggle-haptics').hidden=!hapticsSupported();
+
+  let applyUpdate=null;
+  const updateNotice=get('update-notice');
+  get('update-now').addEventListener('click',()=>{updateNotice.hidden=true;applyUpdate?.();});
+  get('update-later').addEventListener('click',()=>{updateNotice.hidden=true;});
   // Add-to-home-screen guide (full-screen play on phones)
   const INSTALL_KEY='seaPlunder.installGuide';
   const standalone=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone===true;
@@ -541,7 +617,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       if(mode==='title'&&!menu.open) setTimeout(()=>{if(mode==='title'&&!menu.open) openInstall();},600);
     },400);
   }
-  for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted'],['toggle-shake','shake'],['toggle-fps','showFps']]){
+  for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted'],['toggle-shake','shake'],['toggle-haptics','haptics'],['toggle-fps','showFps']]){
     get(id).addEventListener('click',()=>soundSettings(key,!data.settings[key]));
   }
   for(const key of ['master','sfx','music']){
@@ -551,7 +627,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(mode==='victory'||mode==='title') return;
     if(mode==='play'&&!dailyPanel.hidden) showDaily(false);
     else if(mode==='play') open('pause');
-    else if(mode==='help'||mode==='restart'||mode==='achievements'||mode==='install') back();
+    else if(subPages.includes(mode)) back();
     else close();
   }
   window.addEventListener('keydown',event=>{
@@ -574,6 +650,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
 
   return {
+    updateReady(apply){applyUpdate=apply;updateNotice.hidden=false;},
     skipTitle,victory,reward,toast,notifyGuide,
     updateDaily(){if(retention.rollDay()) refreshDaily();},
     sailed(){dragged=true;},

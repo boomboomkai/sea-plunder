@@ -177,6 +177,7 @@ export function createCombat(scene,player,vfx,fx,unlocked) {
           if(ship===player) fans[i].update(ship,side,!!target,t);
           if(!state.queue&&target&&t>=state.ready){
             state.queue={target,start:t,index:0};
+            if(ship===player) fx.volley?.();
             state.ready=t+ship.stats.cooldown*(ship.critical?REPAIR.reload:1);
           }
           const q=state.queue;

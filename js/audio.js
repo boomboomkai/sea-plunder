@@ -1,5 +1,7 @@
 import { AUDIO as A } from './config.js';
 
+const AMBIENCE=['sea','harbor','storm'];
+
 export function createAudio(settings,{studioSplash=false}={}) {
   let ctx,master,sfx,music,noise,voices=0,beat=0,next=0,timer,hidden=document.hidden;
   const samples={},playing={},lastAt={};
@@ -7,58 +9,66 @@ export function createAudio(settings,{studioSplash=false}={}) {
   const studioClips=studioSplash?{fuse:fetchSample('fuse'),boom:fetchSample('boom')}:{};
   const studioSamples={};
   let resumed,ambience,surfFallback,wantedBed='sea';
-  const beds={sea:null,harbor:null,storm:null};
+  // Decoded audio is big (about 20 MB a minute), so only the bed and track in use stay in memory.
+  // beds[name]: undefined = not loaded, {source,level} = playing, false = file unavailable.
+  const beds={},loadingBeds=new Set();
   function applyAmbience(){
     if(!ctx) return;
     const at=ctx.currentTime,fade=A.ambienceFade/3;
+    if(beds[wantedBed]===undefined) loadAmbience(wantedBed);
     for(const [key,bed] of Object.entries(beds)){
-      bed?.gain?.setTargetAtTime(key===wantedBed?A.ambienceLevel:0,at,fade);
+      if(!bed) continue;
+      bed.level.gain.setTargetAtTime(key===wantedBed?A.ambienceLevel:0,at,fade);
+      clearTimeout(bed.unload);
+      if(key!==wantedBed&&beds[wantedBed]!==undefined) bed.unload=setTimeout(()=>{
+        try{bed.source.stop();}catch{}
+        bed.source.disconnect();
+        bed.level.disconnect();
+        delete beds[key];
+      },A.ambienceFade*1000+400);
     }
     surfFallback.gain.setTargetAtTime(beds[wantedBed]===false?1:0,at,fade);
   }
   function setAmbience(name){
-    if(!Object.hasOwn(beds,name)||name===wantedBed) return;
+    if(!AMBIENCE.includes(name)||name===wantedBed) return;
     wantedBed=name;
     applyAmbience();
   }
   async function loadAmbience(name){
+    if(loadingBeds.has(name)) return;
+    loadingBeds.add(name);
     try {
       const response=await fetch('assets/ambience/amb_'+name+'.mp3');
       if(!response.ok) throw new Error('Ambience file unavailable');
       const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
-      const source=ctx.createBufferSource(),level=ctx.createGain();
-      source.buffer=buffer;
-      source.loop=true;
-      level.gain.value=0;
-      source.connect(level).connect(ambience);
-      source.start();
-      beds[name]=level;
+      if(name===wantedBed){
+        const source=ctx.createBufferSource(),level=ctx.createGain();
+        source.buffer=buffer;
+        source.loop=true;
+        level.gain.value=0;
+        source.connect(level).connect(ambience);
+        source.start();
+        beds[name]={source,level};
+      }
     } catch {
       beds[name]=false;
     }
+    loadingBeds.delete(name);
     applyAmbience();
   }
   // Background music: looping recorded tracks in assets/music/bgm_<name>.mp3, crossfaded.
   // A track whose file is missing falls back to the next name in its list, then to the synth shanty.
   const TRACKS={title:['title','sail'],sail:['sail'],boss:['boss'],event:['event','boss']};
-  const tracks={};
-  let want=null,current=null; // current={key,source,gain}
-  function trackBuffer(name){
-    for(const key of TRACKS[name]??[]) if(tracks[key]) return [key,tracks[key]];
-    return [];
+  const missing=new Set();
+  let want=null,current=null,loading=null; // current={key,source,gain}
+  const wantedTrack=()=>(TRACKS[want]??[]).find(key=>!missing.has(key));
+  function fadeOut({source,gain}){
+    gain.gain.setTargetAtTime(0,ctx.currentTime,A.musicFade/3);
+    setTimeout(()=>{try{source.stop();}catch{} source.disconnect();gain.disconnect();},A.musicFade*1000+400);
   }
-  function applyTrack(){
-    if(!ctx||!want||studioSplash) return;
-    const [key,buffer]=trackBuffer(want);
-    if(current?.key===key) return;
+  function startTrack(key,buffer){
     const at=ctx.currentTime;
-    if(current){
-      const old=current;
-      old.gain.gain.setTargetAtTime(0,at,A.musicFade/3);
-      setTimeout(()=>{try{old.source.stop();}catch{} old.source.disconnect();old.gain.disconnect();},A.musicFade*1000+400);
-      current=null;
-    }
-    if(!buffer) return;
+    if(current) fadeOut(current);
     const source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=buffer;source.loop=true;
     gain.gain.value=0;
@@ -67,10 +77,33 @@ export function createAudio(settings,{studioSplash=false}={}) {
     source.start(at);
     current={key,source,gain};
   }
+  function applyTrack(){
+    if(!ctx||!want||studioSplash||!settings.musicOn) return;
+    const key=wantedTrack();
+    if(!key){
+      if(current) fadeOut(current);
+      current=loading=null;
+      return;
+    }
+    if(current?.key===key){loading=null;return;}
+    if(loading===key) return;
+    loading=key; // The old track keeps playing until the new one is ready.
+    fetch(`assets/music/bgm_${key}.mp3`).then(r=>r.ok&&loading===key?r.arrayBuffer():null)
+      .then(data=>data&&loading===key?ctx.decodeAudioData(data):null).catch(()=>null).then(buffer=>{
+        if(loading!==key) return;
+        loading=null;
+        if(buffer) startTrack(key,buffer);
+        else {missing.add(key);applyTrack();}
+      });
+  }
   // One-shot victory fanfare on the music bus; the looping track ducks under it, then returns.
-  function jingle(){
-    const buffer=tracks.victory;
-    if(!ctx||!buffer||hidden||ctx.state!=='running') return;
+  let victoryBytes;
+  const loadVictory=()=>fetch('assets/music/jingle_victory.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+  async function jingle(){
+    if(!ctx||hidden||ctx.state!=='running') return;
+    const bytes=await (victoryBytes??=loadVictory());
+    const buffer=bytes&&await ctx.decodeAudioData(bytes.slice(0)).catch(()=>null);
+    if(!buffer||hidden||ctx.state!=='running') return;
     const at=ctx.currentTime,source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=buffer;
     gain.gain.value=A.musicLevel*1.3;
@@ -85,6 +118,7 @@ export function createAudio(settings,{studioSplash=false}={}) {
   function setMusic(name){
     if(want===name) return;
     want=name;
+    missing.clear(); // Give a track that failed on a bad connection another try.
     applyTrack();
   }
 
@@ -94,6 +128,7 @@ export function createAudio(settings,{studioSplash=false}={}) {
     master.gain.setTargetAtTime(settings.muted?0:settings.master**2*A.headroom,at,.035);
     sfx.gain.setTargetAtTime(settings.sfxOn?settings.sfx**2:0,at,.035);
     music.gain.setTargetAtTime(settings.musicOn?settings.music**2:0,at,.035);
+    applyTrack();
   }
 
   function voice(frequency,duration,level,type,slide,at,bus){
@@ -129,7 +164,7 @@ export function createAudio(settings,{studioSplash=false}={}) {
 
   const pitch=midi=>440*2**((midi-69)/12);
   function shanty(){
-    if(studioSplash||hidden||ctx.state!=='running'||current) return;
+    if(studioSplash||hidden||ctx.state!=='running'||current||loading) return;
     if(next<ctx.currentTime) next=ctx.currentTime+.02;
     while(next<ctx.currentTime+A.lookahead){
       if(settings.musicOn&&!settings.muted){
@@ -186,13 +221,10 @@ export function createAudio(settings,{studioSplash=false}={}) {
     ocean.connect(low).connect(surf).connect(surfFallback).connect(ambience).connect(sfx);
     ocean.start();
     lfo.start();
-    for(const name of Object.keys(beds)) loadAmbience(name);
+    applyAmbience();
     for(const name of Object.keys(A.sounds)) if(name!=='lightning'&&name!=='enrage') loadSample(name);
     for(const name of A.optionalSamples) loadSample(name);
-    for(const key of ['title','sail','boss','event','victory']){
-      fetch(`assets/music/${key==='victory'?'jingle_victory':'bgm_'+key}.mp3`).then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)
-        .then(data=>data&&ctx.decodeAudioData(data)).then(buffer=>{if(buffer){tracks[key]=buffer;if(key!=='victory') applyTrack();}}).catch(()=>{});
-    }
+    victoryBytes=loadVictory();
     for(const [name,bytes] of Object.entries(studioClips)) studioSamples[name]=loadSample(name,bytes);
     sync();
     resumed=ctx.resume().catch(()=>{});

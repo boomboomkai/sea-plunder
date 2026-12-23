@@ -27,10 +27,10 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     const brakeDistance=closing/HANDLING.anchorBrake;
     g.steer(heading,d<=stop+brakeDistance?anchor:d<stop+6?quarter:d<stop+13?half:full);
   }
-  const log=[]; const t0=performance.now(); let mode='hunt', lastQuest=-1, deaths=0, lastHp=1, stuck=0, lastPos=null;
+  const log=[]; const t0=g.state().stats.time; let mode='hunt', lastQuest=-1, deaths=0, lastHp=1, stuck=0, lastPos=null;
   const initialKills=g.state().monsterKills;
   const report=window.__botReport={log,done:false,monsterKills:0};
-  const note=m=>{const s=g.state();log.push(`[${((performance.now()-t0)/1000*speed/60).toFixed(1)}m] q${s.quest.index} ${s.quest.title} ${s.quest.progress}/${s.quest.goal} gold${s.gold} gem${s.gems} lv${s.player.levels} | ${m}`);};
+  const note=m=>{const s=g.state();log.push(`[${((s.stats.time-t0)/60).toFixed(1)}m] q${s.quest.index} ${s.quest.title} ${s.quest.progress}/${s.quest.goal} gold${s.gold} gem${s.gems} lv${s.player.levels} | ${m}`);};
   const tick=setInterval(()=>{
     const s=g.state(), p=s.player;
     const kills=s.monsterKills-initialKills;
@@ -152,6 +152,11 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     const e=list[0];
     if(!e){ g.steer(head(p,{x:0,z:0})+1.2,.6); return; }
     const d=dist(p,e);
+    // Like a player: grab floating loot that is nearer than the next fight while money is short.
+    if(!canBuy&&!e.crippled&&d>COMBAT.range&&p.cargo<p.cargoMax-3){
+      const loot=s.pickups.filter(f=>Math.hypot(f.x,f.z)<zoneMax-2&&dist(p,f)<d).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+      if(loot){ g.steer(head(p,loot),full); return; }
+    }
     if(e.crippled){ approach(p,e,e.radius+BOARD.margin*.7); mode='board'; return; }
     // broadside: approach to 16m then circle
     if(d>COMBAT.range*.78) g.steer(head(p,e),full);
