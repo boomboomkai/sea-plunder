@@ -1,4 +1,5 @@
-﻿import {T,kit,deform,water,ease,sin,cos,PI} from './visualKit.js'
+﻿import { assisted, palette } from './colors.js';
+import {T,kit,deform,water,ease,sin,cos,PI} from './visualKit.js'
 export const landingProgress=.62
 export function createWhale(foamHeight=0){
  const k=kit(),{root,B,O,R,bake,loft,tri,dispose}=k
@@ -102,7 +103,9 @@ export function createWhale(foamHeight=0){
   }
   bends.forEach(fn=>fn(bend))
   jawBend((a,i,x,y,z)=>a.setXYZ(i,x,y+curve(z)-(tired?(z-2)*(.31+.035*breath):0),z))
-  glow.material.emissive.setRGB(rage*(1.3+.4*sin(t*9)),0,0)
+  const flare=rage*(1.3+.4*sin(t*9))
+  if(assisted)glow.material.emissive.setHex(palette.warning).multiplyScalar(flare)
+  else glow.material.emissive.setRGB(flare,0,0)
   glow.material.color.setRGB(1,1-rage,1-rage)
   plates.forEach((m,i)=>{
    const {s,front}=m.userData,f=parts&&parts[i].deadAt!==null?ease((t-parts[i].deadAt)/breakTime,0,1):state==='plateBreak'?ease(p,.09+i*.16,.51+i*.16):0

@@ -1,5 +1,5 @@
 // Autopilot playtest bot. Load with ?debug=1 then: import('./debug/bot.js').then(m=>m.run({speed:4}))
-import { PORT, ENEMIES, PLAYER, QUESTS, COMBAT, BOARD, SAIL, HANDLING, FLEET, SHIP, AUTOPILOT, fleetTypes } from '../js/config.js';
+import { SKILLS, PORT, ENEMIES, PLAYER, QUESTS, COMBAT, BOARD, SAIL, HANDLING, FLEET, SHIP, AUTOPILOT, fleetTypes } from '../js/config.js';
 import { collisionCircles } from '../js/world.js';
 import { planRoute, clearSegment } from '../js/autopilot.js';
 import { shipUnlocked } from '../js/economy.js';
@@ -11,7 +11,7 @@ const UNLOAD={x:PORT.unload[0],z:PORT.unload[1]},YARD={x:PORT.yard[0],z:PORT.yar
 const R=[ENEMIES.zones[0].min,...ENEMIES.zones.map(zone=>zone.max)],COSTS=ENEMIES.gates;
 
 const head=(from,to)=>Math.atan2(to.x-from.x,to.z-from.z);
-export function run({speed=4,minutes=40,optionalEvents=false}={}) {
+export function run({speed=4,minutes=40,optionalEvents=false,skills=false}={}) {
   const g=G(); g.skipTitle?.(); g.timeScale(speed);
   const [full,half,quarter,anchor]=SAIL.speeds;
   function approach(p,target,stop){
@@ -29,6 +29,14 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
   }
   const log=[]; const t0=g.state().stats.time; let mode='hunt', lastQuest=-1, deaths=0, lastHp=1, stuck=0, lastPos=null;
   const initialKills=g.state().monsterKills;
+  // Used the way a player would: volley in range, smoke when hurt, turn to escape a marked area.
+  function castSkills(s,p){
+    const e=g.eventState?.(),foes=e?.boss?[e.boss,...e.adds.filter(add=>!add.dead)]:[...s.enemies.filter(x=>x.type!=='merchant'),...s.monsters].filter(x=>!x.dead);
+    const near=foes.some(foe=>dist(p,foe)<COMBAT.range);
+    if(near) g.useSkill('volley');
+    if(near&&p.hp<p.maxHp*SKILLS.botHp) g.useSkill('smoke');
+    if(e?.boss&&e.warnings.some(h=>dist(p,h)<h.radius+3)) g.useSkill('turn');
+  }
   const report=window.__botReport={log,done:false,monsterKills:0};
   const note=m=>{const s=g.state();log.push(`[${((s.stats.time-t0)/60).toFixed(1)}m] q${s.quest.index} ${s.quest.title} ${s.quest.progress}/${s.quest.goal} gold${s.gold} gem${s.gems} lv${s.player.levels} | ${m}`);};
   const tick=setInterval(()=>{
@@ -38,6 +46,7 @@ export function run({speed=4,minutes=40,optionalEvents=false}={}) {
     if(s.quest.index!==lastQuest){lastQuest=s.quest.index;note('quest');}
     if(p.hp<=0&&lastHp>0){deaths++;note('DIED');}
     lastHp=p.hp;
+    if(skills&&p.hp>0) castSkills(s,p);
     // stuck detection
     if(lastPos&&Math.hypot(p.x-lastPos.x,p.z-lastPos.z)<.05&&mode!=='unload'&&mode!=='board') stuck++; else stuck=0;
     lastPos={x:p.x,z:p.z};

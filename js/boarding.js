@@ -108,6 +108,7 @@ export function createBoarding(scene,overlay,player,brains,economy,vfx,fx) {
   }
 
   return {
+    get target(){return active?.ship;},
     inside(){
       if(player.deadAt!==null) return false;
       for(const {ship} of brains){

@@ -86,7 +86,7 @@ export function createEndless(scene,player,data,enemies,monsters,actions){
       if(run||player.hp===0||player.deadAt!==null||(!debug&&!this.available)||!Number.isSafeInteger(wave)||wave<1) return false;
       actions.teleport(x,z);
       run={wave,at:t,ships:[],monsters:[],actors:[],targets:[],rest:false,challenge,
-        seconds:challenge?.rule.seconds,hud:{}};
+        seconds:challenge?.rule.seconds,hitsTaken:player.hitsTaken,combatTime:0,hud:{}};
       if(challenge){
         player.challenge=challenge.rule;
         if(player.challenge.sailLimit){
@@ -110,17 +110,18 @@ export function createEndless(scene,player,data,enemies,monsters,actions){
         if(t>=run.at){run.rest=false;spawnWave();run.lastTick=t;}
         return;
       }
+      if(run.challenge) run.combatTime+=t-run.lastTick;
       if(run.seconds!==undefined){
         run.seconds-=t-run.lastTick;
-        run.lastTick=t;
         if(run.seconds<=0) return finish('時間到，每週挑戰失敗',true);
       }
+      if(run.challenge) run.lastTick=t;
       containEnemies();
       for(const actor of run.actors) if(actor.deadAt===null) return;
       if(run.challenge){
         if(run.wave===WEEKLY.waves){
           const reward=completeWeekly(data.weekly,run.challenge.week);
-          actions.weeklyReward(reward);
+          actions.weeklyReward(reward,run.challenge.rule.name,run.combatTime,player.hitsTaken===run.hitsTaken);
           const label=reward===WEEKLY.first?'本週首通':'再戰通關';
           const gems=reward.gems?`、${reward.gems} 寶石`:'';
           return finish(`${label}！獲得 ${reward.gold.toLocaleString('zh-TW')} 金幣${gems}`,true);

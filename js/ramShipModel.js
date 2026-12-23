@@ -1,4 +1,5 @@
-﻿import {kit,T,deform,water,cos,sin,PI,ease} from './visualKit.js'
+﻿import { assisted, palette } from './colors.js';
+import {kit,T,deform,water,cos,sin,PI,ease} from './visualKit.js'
 export function createRamShip({sailColor=0x15978d,hullColor=0x65312a,trim=0xffbd4b,cannons}={}){
  const k=kit(),{root,B,O,R,tri,bake,dispose}=k,body=new T.Group()
  root.add(body)
@@ -39,13 +40,19 @@ export function createRamShip({sailColor=0x15978d,hullColor=0x65312a,trim=0xffbd
  }
  const hullMesh=bake(body)
  const colors=hullMesh.geometry.attributes.color,base=colors.array.slice()
- let glowing=false
+ let glowing=false,alternate=false
+ const tint=new T.Color()
  function ready(value){
-  if(glowing===value)return
+  if(glowing===value&&alternate===assisted)return
+  alternate=assisted
+  if(assisted)tint.setHex(value?palette.ready:palette.cooldown)
   glowing=value
   const pos=hullMesh.geometry.attributes.position
   for(let i=0;i<pos.count;i++)if(pos.getZ(i)>3.4){
-   colors.setXYZ(i,base[i*3],base[i*3+1]+(value?.85:0),base[i*3+2]+(value?1.2:0))
+   // 冷卻時深藍，備妥後亮黃並在尖端加一道白色標記。
+   if(assisted&&value&&pos.getZ(i)>tip[2]-.32)colors.setXYZ(i,1,1,1)
+   else if(assisted)colors.setXYZ(i,tint.r,tint.g,tint.b)
+   else colors.setXYZ(i,base[i*3],base[i*3+1]+(value?.85:0),base[i*3+2]+(value?1.2:0))
   }
   colors.needsUpdate=true
  }

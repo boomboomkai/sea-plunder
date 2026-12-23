@@ -1,3 +1,4 @@
+import { assisted, cssColors } from './colors.js';
 import { ENEMIES, PORT, WORLD, unlockedZoneIndex } from './config.js';
 import { toGamePoint } from './viewport.js';
 import { WIDTH, HEIGHT, FIELD, INK, RED, sx, sy, x, y, layer, stroke, icon, cloudTexture, parchment } from './chart-art.js';
@@ -124,7 +125,7 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
   const emblem=new Image();
   emblem.src='./assets/ui/logo_emblem.webp';
   const fonts=document.fonts.load('32px "SP Title"');
-  let paper,drawFog,ready=false,last=-Infinity;
+  let paper,paperScale,paperAssist,drawFog,ready=false,last=-Infinity;
   Promise.allSettled([fonts,emblem.decode()]).then(()=>{ready=true;});
   return function draw(stamp){
     const width=canvas.clientWidth,height=canvas.clientHeight;
@@ -134,7 +135,11 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
     const dpr=Math.min(devicePixelRatio||1,1.5);
     const w=Math.round(width*dpr),h=Math.round(height*dpr);
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-    paper??=parchment(emblem);
+    if(!paper||paperScale!==data.settings.textScale||paperAssist!==assisted){
+      paperScale=data.settings.textScale;
+      paperAssist=assisted;
+      paper=parchment(emblem,paperScale);
+    }
     drawFog??=chartFog(exploration);
     ctx.setTransform(1,0,0,1,0,0);
     ctx.clearRect(0,0,w,h);
@@ -160,7 +165,7 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
     const target=navigation.questTarget;
     if(target&&!endless.active){
       const tx=x(target.x),ty=y(target.z),dx=tx-px,dy=ty-py;
-      ctx.strokeStyle=RED;
+      ctx.strokeStyle=assisted?cssColors.deepOrange:RED;
       ctx.lineWidth=3;
       ctx.setLineDash([9,8]);
       ctx.beginPath();
@@ -177,7 +182,7 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
     ctx.save();
     for(const ship of escorts){
       if(ship.deadAt!==null) continue;
-      ctx.fillStyle='#147e79';
+      ctx.fillStyle=assisted?cssColors.deepBlue:'#147e79';
       ctx.strokeStyle='#f4e9bd';
       ctx.lineWidth=1.5;
       ctx.beginPath();
@@ -196,7 +201,7 @@ export function createChart(canvas,label,{data,player,gates,navigation,events,en
     ctx.fillStyle='#edce94';
     ctx.strokeStyle='#845635';
     ctx.lineWidth=1;
-    const fontSize=Math.max(20,12*WIDTH/width);
+    const fontSize=Math.max(20,12*WIDTH/width)*paperScale;
     const cartoucheWidth=fontSize*8.6;
     const cartoucheHeight=fontSize+11;
     const cartoucheX=1112-cartoucheWidth;

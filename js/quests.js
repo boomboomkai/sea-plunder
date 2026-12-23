@@ -1,3 +1,4 @@
+import { assisted, palette } from './colors.js';
 import * as THREE from 'three';
 import { ENEMIES, GATES, QUESTS, ENDLESS, CHAPTERS, TAU, VIEW, WORLD } from './config.js';
 import { waveHeight } from './ocean.js';
@@ -50,7 +51,6 @@ export function createGates(scene,player,data,fx) {
   const cone=new THREE.ConeGeometry(1,1,4);
   const buoyGeometry=new THREE.CylinderGeometry(.36,.5,1,8);
   const white=new THREE.MeshStandardMaterial({color:0xfff0ce,flatShading:true});
-  const red=new THREE.MeshStandardMaterial({color:0xe95c46,flatShading:true});
   const wood=new THREE.MeshStandardMaterial({color:0x754535,flatShading:true});
   const trim=new THREE.MeshStandardMaterial({color:0xc58c54,flatShading:true});
   function piece(group,geo,mat,x,y,z,sx,sy,sz){
@@ -62,6 +62,7 @@ export function createGates(scene,player,data,fx) {
   }
   ENEMIES.gates.forEach((cost,index)=>{
     const radius=ENEMIES.zones[index].max;
+    const red=new THREE.MeshStandardMaterial({color:0xe95c46,flatShading:true});
     const gates=GATES.angles[index].map(angle=>{
       const root=new THREE.Group();
       root.position.set(Math.cos(angle)*radius,0,Math.sin(angle)*radius);
@@ -99,7 +100,7 @@ export function createGates(scene,player,data,fx) {
       scene.add(group);
       buoys.push(group);
     }
-    borders.push({radius,gates,buoys,cost,opened:data.unlocked[index]?1:0});
+    borders.push({radius,gates,buoys,cost,signal:red,signalColor:0xe95c46,opened:data.unlocked[index]?1:0});
   });
   let nearby=null,lastNotice=-Infinity;
   const accessible=index=>index===0||data.unlocked[index-1];
@@ -160,6 +161,11 @@ export function createGates(scene,player,data,fx) {
       }
       for(let i=0;i<borders.length;i++){
         const border=borders[i];
+        const signal=assisted?(data.unlocked[i]?palette.unlocked:palette.locked):0xe95c46;
+        if(border.signalColor!==signal){
+          border.signalColor=signal;
+          border.signal.color.setHex(signal);
+        }
         if(data.unlocked[i]) border.opened=Math.min(1,border.opened+dt/GATES.opening);
         const swing=border.opened*border.opened*(3-2*border.opened)*Math.PI*.49;
         for(const {root,doors,x,z} of border.gates){

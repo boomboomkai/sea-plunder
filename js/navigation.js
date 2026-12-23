@@ -23,7 +23,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
   const nearest=Array(NAV.hostiles).fill(null),distances=Array(NAV.hostiles).fill(Infinity);
   let tick=-Infinity,left,right,top,bottom,questTarget=null;
   // HUD pieces the edge arrows must never cover.
-  const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#context-hud>*,#fleet-orders,#event-hud,#achievement-toast,#message,#tutorial-pop';
+  const blockers='#minimap,#pilot-return,#pilot-controls>*,.quest-dock>*,.location,.wallet,#pause,.hp,.cargo,#hud-drawer,#sail-control,#ship-wheel,#stick,#skills>*,#context-hud>*,#fleet-orders,#event-hud,#achievement-toast,#share-notice,#fps,#message,#tutorial-pop';
   const obstacles=hudObstacles;
   let measureAt=-Infinity;
   const remeasure=()=>{measureAt=-Infinity;};
@@ -108,7 +108,7 @@ export function createNavigation(layer,bounds,player,brains,quests,gates,economy
     const text=`${showLabel?label+'・':''}${Math.round(distance(target,player))} 公尺`;
     if(marker.label.lastElementChild.textContent!==text) marker.label.lastElementChild.textContent=text;
     // Measure again only when the label can have changed width.
-    const sized=[text.replace(/\d/g,'0'),color,viewport.width].join('|');
+    const sized=[text.replace(/\d/g,'0'),color,viewport.width,viewport.height,data.settings.textScale].join('|');
     if(marker.sized!==sized||!marker.width){
       marker.sized=sized;
       marker.node.dataset.color=color;

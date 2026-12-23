@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createErrorLog } from './errorLog.js';
-import { VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
+import { SKILLS, VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
@@ -10,7 +10,8 @@ import { createMonsters } from './monsters.js';
 import { createEvents,trophyStyle } from './events.js';
 import { createCombat } from './combat.js';
 import { createFleet } from './fleet.js';
-import { createVfx,createWake,screenPosition } from './vfx.js';
+import { renderLabels } from './labelLayout.js';
+import { createVfx,createWake,screenPosition,hudObstacles } from './vfx.js';
 import { createEconomy,inHarbor,playerStats,paintStyle,lootUnits } from './economy.js';
 import { createBoarding } from './boarding.js';
 import { createGates,createQuests } from './quests.js';
@@ -29,6 +30,11 @@ import { loadAutoQuality,saveAutoQuality } from './autoQuality.js';
 import { createRetention } from './retention.js';
 import { challenge,claimed } from './weekly.js';
 import { createEndless } from './endless.js';
+import { createSkills } from './skills.js';
+import { createSkillButtons } from './skillButtons.js';
+import { createSkillVisual } from './skillVisual.js';
+import { crewBonus,crewIds,healAmount,trainCrew,cleanCrew } from './crew.js';
+import { claimCodex } from './codex.js';
 import { createTutorial } from './tutorial.js';
 import { createUI } from './ui.js';
 import { createFog } from './fog.js';
@@ -36,7 +42,7 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v26',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v27',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });
@@ -149,6 +155,7 @@ const fx={
   toast:text=>ui.toast(text,now),yard:()=>ui.yard(now),
   feel,hitstop,flashes:()=>feel()&&!lowQuality,heavyShip:ship=>ship===bossShip||ship===events.activeBoss(),
   volley:()=>haptics.play('fire'),
+  spendVolley:t=>skills.spendVolley(t),heavyShot:from=>skillVisual?.shot(from,now),
   hurt(damage,heavy=false){
     haptics.play(player.hp===0?'crippled':heavy||damage>=player.stats.hp*HAPTICS.heavyDamage?'heavy':'hurt');
     if(!feel()) return;
@@ -227,6 +234,19 @@ function countSunk(type){
   retention.record('sunk');
   if(type==='merchant'||type==='sloop'||type==='galleon') retention.record(type);
 }
+const skillVisual=SKILLS.visuals?createSkillVisual(scene):null;
+const skillSounds={turn:['rudder_creak','sail_unfurl'],volley:['anchor_raise'],smoke:['water_miss','splash']};
+const skills=createSkills(data,player,{
+  used(id,t){
+    for(const name of skillSounds[id]) audio.play(name);
+    haptics.play(id==='volley'?'heavy':'fire');
+    skillVisual?.play(id,t);
+  },
+  unlocked(id){ui.toast('新技能開放：'+SKILLS.list[id].name,now);}
+});
+const skillReady=()=>active&&!document.hidden&&ui.mode==='play'&&dailyPanel.hidden&&!isAutopilot()&&!inHarbor(player)&&!player.critical;
+const useSkill=id=>skillReady()&&skills.use(id,now);
+const skillButtons=createSkillButtons(get('skills'),data,skills,{use:useSkill,usable:skillReady,visible:()=>!inHarbor(player)});
 const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,{
   ...fx,
   sound(name,...rest){
@@ -283,7 +303,8 @@ const events=createEvents(scene,overlay,player,collisionCircles,monsters,combat,
     scene.remove(group);
     for(const part of culled) part.frustumCulled=true;
   },
-  reward(key,reward,flawless){
+  reward(key,reward,flawless,seconds){
+    ui.recordResult(EVENTS[key].boss,seconds,flawless,now);
     if(flawless) retention.record('flawless');
     player.style=trophyStyle(data.eventClears);
     economy.refreshShip();
@@ -317,7 +338,8 @@ const endless=createEndless(scene,player,data,enemies,monsters,{
     for(const side of player.broadsides) if(side.queue?.target.endless) side.queue=null;
   },
   setSail(sail){player.setSail(sail);joystick.updateSails();},
-  weeklyReward(reward){
+  weeklyReward(reward,name,seconds,flawless){
+    ui.recordResult(name,seconds,flawless,now);
     economy.credit(reward.gold,reward.gems);
     ui.reward(reward);
     retention.check();
@@ -451,6 +473,23 @@ const ui=createUI(data,player,quests,gates,{
   undoImport:()=>swapSave(restoreImportBackup),
   click:()=>audio.play('click'),upgrade:economy.upgrade,save,restart,
   retention,endless,
+  logbook:{
+    train(id){
+      if(!trainCrew(data,id)) return false;
+      audio.play('upgrade');
+      haptics.play('reward');
+      save();
+      return true;
+    },
+    claim(id){
+      const gems=claimCodex(data,id);
+      if(!gems) return;
+      economy.credit(0,gems,false,false);
+      audio.play('quest');
+      haptics.play('reward');
+      save();
+    }
+  },
   shipyard:economy,
   fleet,
   autopilotMode:pilot.mode,canResume:()=>pilot.canResume(now),
@@ -582,6 +621,11 @@ function simulate(dt){
   if(isAutopilot()&&joystick.isSteering()) pilot.stop();
   const steering=pilot.update(now,navigation.questTarget);
   const manual=joystick.read(dt);
+  skills.step(now);
+  player.damageFactor=1+crewBonus(data,'gunner');
+  player.turnFactor*=1+crewBonus(data,'helmsman');
+  const fought=Math.max(player.lastDamageAt,lastDamaged?.t??-Infinity);
+  if(data.crew.surgeon&&!endless.active&&!events.activeBoss()) player.hp+=healAmount(data,player,now-fought,dt);
   player.move(debugSteering??steering??manual,dt);
   fleet.sync();
   combatShips.length=0;
@@ -717,9 +761,12 @@ function frame(stamp){
     if(active&&!endless.active) navigation.update(now,camera);
     else navigation.hide();
     if(active&&dailyPanel.hidden) minimap.update(stamp,now);
+    skillVisual?.update(now,player,skills.effects,lowQuality,feel());
+    skillButtons.update(now);
     tutorial.render(now,camera,!endless.active);
     ui.update(now,dt,camera,fps);
   }
+  renderLabels(real,player,boarding.target,hudObstacles,viewport,data.settings.textScale);
   // Low quality redraws shadows every second frame; between those the old map still fits the world.
   if(lowQuality&&!disableRain&&(shadowTurn=!shadowTurn)) renderer.shadowMap.needsUpdate=true;
   renderer.render(scene,camera);
@@ -789,6 +836,9 @@ if(debug){
       }
       return true;
     },
+    repair:()=>economy.repair(),
+    useSkill,skillState:()=>Object.fromEntries(Object.keys(SKILLS.list).map(id=>[id,{left:skills.left(id,now),active:skills.active(id,now)}])),
+    setCrew(level){data.crew=cleanCrew(Object.fromEntries(crewIds.map(id=>[id,level])));save();},
     finishEvent:()=>events.finish(now),
     eventState:()=>events.state(now),
     setQuest(index){

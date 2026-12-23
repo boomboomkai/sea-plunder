@@ -1,3 +1,4 @@
+import { assisted, palette } from './colors.js';
 import * as THREE from 'three';
 
 const TAU=2*Math.PI;
@@ -119,6 +120,7 @@ export function createSovereign(model,world,arms,prepared=[],parent=world){
   }
   veins.instanceMatrix.needsUpdate=true;
   veins.visible=false;
+  let alternate=false;
 
   const suckers=instances(parent,cup,underside,arms.length*SUCKERS*2);
   suckers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -135,12 +137,14 @@ export function createSovereign(model,world,arms,prepared=[],parent=world){
     mantle.position.y=-9*Math.exp(-age*3)+Math.sin(t*1.7)*.32;
     mantle.rotation.z=Math.sin(t*1.3)*.035;
     const enraged=phase===2;
-    if(enraged!==veins.visible){
+    if(enraged!==veins.visible||alternate!==assisted){
+      alternate=assisted;
       veins.visible=enraged;
       skin.color.setHex(enraged?0x142f47:0x104c60);
-      glow.color.setHex(enraged?0xffb655:0x64fff3);
+      glow.color.setHex(assisted?(enraged?palette.warning:palette.shield):(enraged?0xffb655:0x64fff3));
     }
-    blaze.color.setRGB(1,.13+.13*(.5+.5*Math.sin(t*8)),.025);
+    if(assisted) blaze.color.setHex(palette.warning).multiplyScalar(.85+.15*Math.sin(t*8));
+    else blaze.color.setRGB(1,.13+.13*(.5+.5*Math.sin(t*8)),.025);
     suckers.count=0;
     for(let i=0;i<arms.length;i++){
       const arm=arms[i],{positions,normals}=geometries[i];

@@ -1,8 +1,11 @@
+import { queueLabel,isAimed,labelRank,hideLabel } from './labelLayout.js';
+import { assisted, palette, pulse } from './colors.js';
 import * as THREE from 'three';
 import { MONSTERS as M, ENEMIES as E, GATES, TAU, VIEW, monsterStats } from './config.js';
 import { waveHeight } from './ocean.js';
 import { inHarbor } from './economy.js';
-import { labelPosition, screenPosition } from './vfx.js';
+import { screenPosition } from './vfx.js';
+import { smokeFactor } from './skills.js';
 import { labelFor } from './enemies.js';
 import { bearing, distance, randomInt } from './math.js';
 
@@ -73,7 +76,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
   function hurt(x,z,r,damage,t,heavy=false){
     if(player.deadAt!==null||inHarbor(player)||Math.hypot(player.x-x,player.z-z)>r) return;
     const hp=player.hp;
-    if(player.hit(damage*(player.challenge?.damage??1),t)){
+    if(player.hit(damage*(player.challenge?.damage??1)*smokeFactor(player,t),t)){
       vfx.damage(player,hp-player.hp);
       fx.hurt(hp-player.hp,heavy);
       fx.sound('hit');
@@ -112,7 +115,11 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
     Object.assign(actor,{...home,home,level,zoneIndex,zone:E.zones[zoneIndex],deadAt:null,disabled:!accessible({debug:actor.debug,zoneIndex}),
       hp:stats.hp,stats,phase:'idle',heading:Math.random()*TAU,vx:0,vz:0,damageMultiplier:1,
       nextAttack:t,nextSummon:t+M.small.recast,nextWake:t,active:false,bit:false});
-    actor.title.textContent=spec.name+' Lv.'+level;
+    const title=spec.name+' Lv.'+level;
+    if(actor.title.textContent!==title){
+      actor.label.revision=0;
+      actor.title.textContent=title;
+    }
     actor.root.position.set(actor.x,waveHeight(actor.x,actor.z,t),actor.z);
     for(const lava of actor.lava) lava.live=false;
     for(const [i,arm] of actor.arms.entries()){
@@ -304,17 +311,9 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
   }
 
   function label(part,camera,y){
-    const {el,segments}=part.label;
-    const p=!part.disabled&&part.deadAt===null&&(part.type!=='tentacle'||part.hp<part.stats.hp)&&distance(part,player)<E.labelRange&&screenPosition(camera,part.x,y,part.z);
-    el.hidden=!p;
-    if(!p) return;
-    labelPosition(p);
-    el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
-    const filled=Math.ceil(part.hp/part.stats.hp*segments.length);
-    if(filled!==part.label.filled){
-      for(const [i,segment] of segments.entries()) segment.classList.toggle('active',i<filled);
-      part.label.filled=filled;
-    }
+    const d=distance(part,player),arm=part.type==='tentacle';
+    const p=!part.disabled&&part.deadAt===null&&(!arm||part.hp<part.stats.hp||isAimed(player,part))&&d<E.labelRange&&screenPosition(camera,part.x,y,part.z);
+    queueLabel(part.label,p,part,arm?labelRank.tentacle:labelRank.monster,d);
   }
   function paintRing(x,z,r,t,tint){
     draw(rings,tint,x,waveHeight(x,z,t)+M.warningY,z,r,1,r);
@@ -322,7 +321,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
   function paintArms(actor,t,camera){
     const K=M.types.kraken;
     for(const arm of actor.arms){
-      if(t-arm.deadAt>=M.sinkTime&&arm.deadAt!==null){arm.label.el.hidden=true;continue;}
+      if(t-arm.deadAt>=M.sinkTime&&arm.deadAt!==null){hideLabel(arm.label);continue;}
       const sink=arm.deadAt===null?0:M.sinkDepth*clamp((t-arm.deadAt)/M.sinkTime,0,1);
       const base=waveHeight(arm.x,arm.z,t)-sink;
       arm.root.position.y=base;
@@ -344,7 +343,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
         px=x;py=y;pz=z;
       }
       label(arm,camera,base+height);
-      if(arm.warning) paintRing(strike.x,strike.z,K.slamRadius,t,0xff4848);
+      if(arm.warning) paintRing(strike.x,strike.z,K.slamRadius,t,assisted?palette.warning:0xff4848);
       const age=t-arm.ripple;
       if(age<M.rippleTime) paintRing(strike.x,strike.z,K.slamRadius*lerp(1,M.rippleScale,age/M.rippleTime),t,0xa1f5ff);
     }
@@ -381,7 +380,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
       draw(bodies,0xffe677,ex,y+.72,ez,.23,.25,.23);
       if(actor.phase==='warning'){
         const lx=x+Math.sin(actor.dashAngle)*spec.dashLength/2,lz=z+Math.cos(actor.dashAngle)*spec.dashLength/2;
-        draw(lines,0xff4848,lx,waveHeight(lx,lz,t)+M.warningY,lz,.8,1,spec.dashLength,actor.dashAngle);
+        draw(lines,assisted?palette.warning:0xff4848,lx,waveHeight(lx,lz,t)+M.warningY,lz,.8,1,spec.dashLength,actor.dashAngle);
       }
     } else {
       draw(bodies,0x29242a,x,y+.25,z,4.55,1.65,3.85,h);
@@ -411,7 +410,7 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
         const q=clamp((t-lava.start)/(lava.end-lava.start),0,1);
         const bx=lerp(lava.fromX,lava.x,q),bz=lerp(lava.fromZ,lava.z,q);
         draw(bodies,0xff722f,bx,waveHeight(bx,bz,t)+3*(1-q)+4*M.lavaApex*q*(1-q),bz,.56,.56,.56);
-        paintRing(lava.x,lava.z,spec.lavaRadius,t,0xff4848);
+        paintRing(lava.x,lava.z,spec.lavaRadius,t,assisted?palette.warning:0xff4848);
       }
     }
     label(actor,camera,y+(type==='behemoth'?4.4:type==='kraken'?4.9:2.7));
@@ -485,11 +484,12 @@ export function createMonsters(scene,overlay,player,circles,vfx,fx,unlocked) {
       }
     },
     render(t,camera,endless=false){
+      warning.opacity=assisted?pulse(t):.78;
       for(const entry of batches) entry.size=0;
       for(const actor of actors){
         if((endless&&!actor.endless)||distance(actor,player)>VIEW.visibleDistance||(actor.deadAt!==null&&t-actor.deadAt>=M.sinkTime)){
-          actor.label.el.hidden=true;
-          for(const arm of actor.arms) arm.label.el.hidden=true;
+          hideLabel(actor.label);
+          for(const arm of actor.arms) hideLabel(arm.label);
           continue;
         }
         paintBody(actor,t,camera);

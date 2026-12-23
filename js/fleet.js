@@ -1,9 +1,10 @@
-import { FLEET,FLEET_ORDERS as C,FLEET_TACTICS,escortSlots,SAIL,WORLD,VIEW,ENEMIES,SHIP } from './config.js';
+import { queueLabel,labelRank } from './labelLayout.js';
+import { FLEET,FLEET_ORDERS as C,FLEET_TACTICS,escortSlots,SAIL,WORLD,VIEW,SHIP } from './config.js';
 import { distance } from './math.js';
 import { inHarbor,paintStyle,playerStats } from './economy.js';
 import { Ship } from './ship.js';
 import { labelFor } from './enemies.js';
-import { labelPosition,screenPosition } from './vfx.js';
+import { screenPosition } from './vfx.js';
 import { createFormationPilot,formationSlot,moveEscort,placeEscort,selectFleetTarget } from './formation.js';
 
 export function createFleet(scene,overlay,player,data,circles,camera,actions,economy){
@@ -138,21 +139,14 @@ export function createFleet(scene,overlay,player,data,circles,camera,actions,eco
     },
     render(t,seaTime,dt,night,damageEffects){
       for(const {ship,label} of records.values()){
-        const near=Math.hypot(ship.x-player.x,ship.z-player.z)<VIEW.visibleDistance;
+        const d=distance(ship,player),near=d<VIEW.visibleDistance;
         ship.render(seaTime,dt,near&&(ship.deadAt===null||t-ship.deadAt<=SHIP.sink));
         if(ship.root.visible){
           ship.model.userData.lantern(night);
           damageEffects?.(ship,t);
         }
         const point=near&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height+.4,ship.z);
-        label.el.hidden=!point;
-        if(!point) continue;
-        labelPosition(point);
-        label.el.style.transform=`translate(${point[0]}px,${point[1]}px) translate(-50%,-100%)`;
-        const filled=Math.ceil(ship.hp/ship.stats.hp*ENEMIES.healthSegments);
-        if(filled===label.filled) continue;
-        label.filled=filled;
-        for(let i=0;i<label.segments.length;i++) label.segments[i].classList.toggle('active',i<filled);
+        queueLabel(label,point,ship,labelRank.escort,d);
       }
     }
   };

@@ -19,12 +19,13 @@ export function shipHandling(ship) {
 
 export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)) {
   const {radius,thrust}=handling;
-  const turn=handling.turn*(input.turnBoost??1);
+  const turnBoost=(input.turnBoost??1)*(ship.turnFactor??1);
+  const turn=handling.turn*turnBoost;
   const speed=Math.hypot(ship.vx,ship.vz), top=ship.stats.speed;
   const anchored=input.anchored;
   const efficiency=H.minSteer+(1-H.minSteer)*clamp(speed/(top*H.speedSteer),0,1);
   const pivot=clamp(1-speed/(top*H.pivotSpeed),0,1);
-  const limit=Math.min(turn*efficiency,Math.max(turn*H.minSteer*pivot,speed/radius*(input.turnBoost??1)));
+  const limit=Math.min(turn*efficiency,Math.max(turn*H.minSteer*pivot,speed/radius*turnBoost));
   const error=input.heading===undefined?0:angleDifference(input.heading,ship.heading);
   const rudder=input.rudder??clamp(error*H.headingResponse,-1,1);
   const yaw=rudder*limit*(anchored?H.anchorSteer:1);
@@ -43,9 +44,9 @@ export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)
   } else {
     const alignment=input.align?Math.max(H.enemyAlignFloor,Math.cos(error)):1;
     const throttle=ship.challenge?.sailLimit?Math.min(input.throttle,SAIL.speeds[ship.challenge.sailLimit]):input.throttle;
-    const target=(input.cruiseSpeed??top)*throttle*alignment*(input.boost??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
+    const target=(input.cruiseSpeed??top)*throttle*alignment*(input.boost??1)*(ship.boostFactor??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
     const drag=H.waterDrag/top;
-    forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*(input.thrustBoost??1)*Math.max(0,target-forward))*dt;
+    forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*(input.thrustBoost??1)*(ship.thrustFactor??1)*Math.max(0,target-forward))*dt;
     lateral*=Math.exp(-H.lateralDrag*dt);
   }
   ship.vx=forward*sin+lateral*cos;

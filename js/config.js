@@ -258,7 +258,9 @@ export const EVENTS = {
 export const ORIGINAL_EVENTS = ['maelstrom','armada','sovereign'];
 export const EVENT_KEYS = [...ORIGINAL_EVENTS,'whale'];
 
-export const SETTINGS = { quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, haptics:true, showFps:false };
+export const HUD_TEXT_LIMIT = { regular:1.15, compact:1.08 };
+export const TEXT_SCALES = [1, 1.15, 1.3];
+export const SETTINGS = { textScale:TEXT_SCALES[0], colorBlind:false, quality:'auto', controlMode:'wheel', drawerOpen:false, guideOpen:false, sensitivity:1, minSensitivity:.5, maxSensitivity:2, sensitivityStep:.05, shake:true, haptics:true, showFps:false };
 export const TUTORIAL_GUIDE = {
   pulse:3.5, ring:2.6, height:5, edgeInset:.68, completeTime:1.1,
   sailHints:{wheel:'左下調帆、旋轉右下舵輪',joystick:'左下調帆、拖曳海面轉向'},
@@ -385,4 +387,65 @@ export const WEEKLY = {
     {id:'trident',name:'海藍三叉戟',weeks:6,color:0x064d85},
     {id:'crown',name:'黑金皇冠',weeks:10,color:0x121215}
   ]
+};
+
+export const SHARE_CARD={
+  width:1200,height:630,noticeSeconds:12,revokeDelay:1500,
+  address:'boomboomkai.github.io/sea-plunder',filename:'怒海掠奪者-戰績.png'
+};
+export const LABEL_LAYOUT={
+  maxRise:36,gap:2,hysteresis:4,anticipate:10,ease:15,snap:.1,frame:1/60,
+  priority:{escort:1,tentacle:2,ship:3,monster:4}
+};
+
+// 同一組 sRGB 色碼供 Three.js、Canvas 和 HUD 共用。
+export const COLOR_ASSIST = Object.freeze({
+  ally:0x6ecbff, enemy:0xff932e, monster:0xffed51, unlocked:0x79ddff, locked:0xff922f,
+  aim:0xffed51, idle:0x62baff, warning:0xff851b, shield:0x85daff,
+  ready:0xffed51, cooldown:0x175695, paperBlue:0xd5efff, paperOrange:0xffdfb8,
+  deepBlue:0x064978, deepOrange:0x893400, outline:0xffffff, ink:0x112338
+});
+export const ASSIST_EFFECTS = {
+  pulseRate:7, warningMin:.62, warningMax:.99, pathMin:.38, pathMax:.71,
+  aimMin:.28, aimMax:.55, idleMin:.14, idleMax:.23, iconRadius:3.6, iconStroke:1
+};
+
+// Active skills. `quest` is the number of finished main quests that unlocks the skill.
+export const SKILLS = {
+  visuals:true, hudStep:.1, botHp:.75,
+  scatter:[5,9],
+  list:{
+    turn:{name:'急轉舵',cooldown:14,duration:2.5,quest:0,turn:2,speed:1.3,thrust:2},
+    volley:{name:'重砲齊射',cooldown:20,duration:6,quest:6,damage:2,ballScale:1.9},
+    smoke:{name:'煙霧彈',cooldown:28,duration:4,quest:12,damage:.5}
+  }
+};
+export const CREW = {
+  portraits:true, maxLevel:10, cost:450, costGrowth:1.55, lastGems:10, cooldownStep:.01, healDelay:8,
+  members:{
+    gunner:{role:'砲手',name:'紅鬍子',effect:'火砲與衝撞傷害',step:.015,skill:'volley',icon:'cannon'},
+    helmsman:{role:'舵手',name:'藍珊',effect:'轉向速度',step:.02,skill:'turn',icon:'sail'},
+    surgeon:{role:'船醫',name:'白帆',effect:'脫離戰鬥 8 秒後回復耐久',step:.001,skill:'smoke',icon:'hull',heal:true},
+    trader:{role:'商人',name:'金算盤',effect:'卸貨金幣',step:.02,icon:'cargo'}
+  }
+};
+export const CODEX = {
+  gems:2, complete:60,
+  entries:[
+    ['merchant','商船','stat','船艙塞滿香料與布匹，船長卻老把錢省在護衛上。看見黑旗就掉頭狂奔，跑得比貨款還快。老水手都說，追商船不必比誰快，只要先想好它會往哪座島後面躲。'],
+    ['sloop','海盜船','stat','同樣掛骷髏旗，搶起同行卻從不手軟。他們喝醉了敢衝，清醒時更敢衝。別被小小的船身騙了，成群圍上來的時候，連鯊魚都會識相地游開。'],
+    ['galleon','皇家戰艦','stat','國王的顏面就漂在這四層甲板上。火砲擦得發亮，軍樂隊比廚師還多。轉身慢得像在行禮，但只要讓它把側舷對準你，那場歡迎式保證終身難忘。'],
+    ['boss','黑潮女王號','boss','傳說女王從不靠港，因為沒有港口敢收她的停泊費。船首的黑帆飄過之處，海水會暗上一整天。能從她手上搶走王冠的人，酒館這輩子都不會跟你收酒錢。'],
+    ['kraken','深海觸手怪','stat','漁夫說牠有八隻手，酒保說有十六隻，活著回來的人只說「太多了」。牠喜歡從船底慢慢往上摸，先砍斷觸手再對付本體，是老船長用三艘船換來的教訓。'],
+    ['serpent','狂暴海蛇','stat','有人把牠的背脊當成一排小島，差點上岸野餐。牠生氣時會筆直衝過來，海面先亮起一條線。看到那條線就別再討論方向了，轉舵，現在就轉。'],
+    ['behemoth','熔岩礁石龜','stat','地圖上那座會移動的火山，其實是牠在散步。龜殼裡滾著岩漿，打個噴嚏就下一場火雨。據說牠活了三千年，唯一討厭的事就是被砲彈叫醒。'],
+    ['maelstrom','末日漩渦風暴','event','海中央忽然少了一塊，連月光都被捲進去。漩渦深處有東西在划水，每劃一下，浪就高一層。穩住船舵的人說，最可怕的是風停那一瞬間，因為牠正在看你。'],
+    ['armada','幽靈艦隊圍城','event','百年前沉沒的艦隊，至今沒收到撤退命令。他們每逢濃霧就列隊出航，砲聲整齊得讓人發毛。擊沉旗艦時，甲板上的人影會向你敬禮，像是終於可以下班了。'],
+    ['sovereign','深淵海神覺醒','event','祂睡在比黑暗更深的地方，潮汐只是祂翻身的聲音。喚醒祂的人有兩種結局，一種成為傳說，一種成為海底的裝飾。你帶回了三叉戟的碎片，看來還沒輪到當裝飾。'],
+    ['whale','鐵甲巨鯨來襲','event','不知哪位瘋狂工匠替牠釘上了鐵甲，也不知道牠為什麼肯。牠躍出海面時，整片天空會暗下來。先敲掉甲板再談勝負，最重要的是，別待在牠落下來的地方。']
+  ].map(([id,name,source,story])=>({id,name,source,story}))
+};
+export const SKILL_FX = {
+  puffs:160, stars:48, rings:5, puffOpacity:.86, foamStep:.05, smokeStep:.045, emberStep:.07, turnArc:1.1, pulse:.8,
+  foam:0xf4ffff, spray:0x9fe9f5, gold:0xffdf6b, ember:0xff8a2e, smoke:0xf1f4f4, smokeDark:0xb9c3c8
 };

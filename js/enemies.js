@@ -1,10 +1,11 @@
+import { queueLabel,labelRank } from './labelLayout.js';
 import * as THREE from 'three';
 import { ENEMIES as E, TAU, WORLD, VIEW, SHIP, BOARD, GATES, HANDLING as H, FLEET_ORDERS as F } from './config.js';
 import { inHarbor } from "./economy.js";
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { createFormationPilot,formationSlot,placeEscort,moveEscort } from './formation.js';
-import { labelPosition, screenPosition, spriteIcon } from './vfx.js';
+import { screenPosition, spriteIcon } from './vfx.js';
 import { bearing, angleDifference, distance, randomInt } from './math.js';
 
 const {clamp}=THREE.MathUtils;
@@ -43,7 +44,7 @@ export function labelFor(overlay,level,loot,showLoot=true) {
   const segments=Array.from({length:E.healthSegments},()=>health.appendChild(document.createElement('i')));
   el.append(meta,health);
   overlay.append(el);
-  return {el,segments};
+  return {el,segments,health};
 }
 
 function boardingRing(scene,ship) {
@@ -150,6 +151,11 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
       banner.className='boss-banner';
       banner.innerHTML=spriteIcon('skull')+'黑潮女王號';
       ai.label.el.prepend(banner);
+      ai.label.bounds=document.createElement('i');
+      ai.label.bounds.className='boss-bounds';
+      ai.label.el.append(ai.label.bounds);
+      ai.label.banner=document.getElementById('event-banner');
+      ai.label.gauge=document.getElementById('event-boss');
     }
     ai.ring=boardingRing(scene,ship);
     ship.loot=loot;
@@ -269,17 +275,7 @@ export function createEnemies(scene,overlay,player,circles,vfx,unlocked) {
         const d=endless&&!ship.endless?Infinity:distance(ship,player);
         ring.update(t,ship.disabled&&ship.deadAt===null&&d<VIEW.visibleDistance);
         const p=d<E.labelRange&&ship.deadAt===null&&screenPosition(camera,ship.x,ship.root.position.y+ship.model.userData.height*(ship.style.scale??1)+.72,ship.z);
-        label.el.hidden=!p;
-        if(!p) continue;
-        if(type==='boss'){
-          label.el.style.setProperty('--boss-x',`${p[0]}px`);
-          label.el.style.setProperty('--boss-y',`${p[1]}px`);
-        } else if(labelPosition(p)) label.el.style.transform=`translate(${p[0]}px,${p[1]}px) translate(-50%,-100%)`;
-        const filled=Math.ceil(ship.hp/ship.stats.hp*E.healthSegments);
-        if(label.filled!==filled){
-          label.filled=filled;
-          for(let i=0;i<label.segments.length;i++) label.segments[i].classList.toggle('active',i<filled);
-        }
+        queueLabel(label,p,ship,type==='boss'?0:labelRank.ship,d);
       }
     }
   };

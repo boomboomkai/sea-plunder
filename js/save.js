@@ -1,5 +1,7 @@
 import { cleanWeekly } from './weekly.js';
-import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
+import { cleanCrew } from './crew.js';
+import { cleanCodex } from './codex.js';
+import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, TEXT_SCALES, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
 import { curveCost,playerStats,shipRank,STAT_BANDS,levelList,makeShipInstance } from './progression.js';
 
@@ -128,7 +130,7 @@ export function cleanSave(raw={}) {
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,
     stats:{...raw.stats,time,...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
     achievements:Object.fromEntries(ACHIEVEMENTS.filter(({id})=>raw.achievements?.[id]===true).map(({id})=>[id,true])),
-    weekly:cleanWeekly(raw.weekly),
+    weekly:cleanWeekly(raw.weekly),crew:cleanCrew(raw.crew),codex:cleanCodex(raw),
     daily:{
       day:days(raw.daily?.day),loginClaimed:days(raw.daily?.loginClaimed),
       streak:Math.min(DAILY.login.length,int(raw.daily?.streak)),bonus:raw.daily?.bonus===true,
@@ -140,6 +142,8 @@ export function cleanSave(raw={}) {
     },
     settings:{
       ...raw.settings,
+      textScale:TEXT_SCALES.includes(raw.settings?.textScale)?raw.settings.textScale:SETTINGS.textScale,
+      colorBlind:typeof raw.settings?.colorBlind==='boolean'?raw.settings.colorBlind:SETTINGS.colorBlind,
       controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,
       drawerOpen:typeof raw.settings?.drawerOpen==='boolean'?raw.settings.drawerOpen:SETTINGS.drawerOpen,
       guideOpen:typeof raw.settings?.guideOpen==='boolean'?raw.settings.guideOpen:SETTINGS.guideOpen,

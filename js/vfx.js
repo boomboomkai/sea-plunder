@@ -22,28 +22,6 @@ export function screenPosition(camera,x,y,z) {
 
 // Rectangles of visible HUD pieces in game coordinates; navigation.js keeps them current.
 export const hudObstacles=[];
-const LABEL={halfWidth:44,height:36,pad:4,reach:90};
-
-// Moves a name plate out from behind the HUD when a free spot is close by.
-export function labelPosition(p){
-  const {halfWidth:w,height:h,pad,reach}=LABEL,[x0,y0]=p;
-  let x=x0,y=y0;
-  const covered=()=>hudObstacles.find(o=>x+w>o.l&&x-w<o.r&&y>o.t&&y-h<o.b);
-  for(let pass=0;pass<3;pass++){
-    const o=covered();
-    if(!o) break;
-    let best=Infinity,bx=x,by=y;
-    for(const [nx,ny] of [[x,o.b+pad+h],[x,o.t-pad],[o.l-pad-w,y],[o.r+pad+w,y]]){
-      const d=Math.hypot(nx-x0,ny-y0);
-      if(d>=best||nx<w||nx>viewport.width-w||ny<h||ny>viewport.height) continue;
-      best=d;bx=nx;by=ny;
-    }
-    if(best>reach) return p;
-    x=bx;y=by;
-  }
-  if(!covered()){p[0]=x;p[1]=y;}
-  return p;
-}
 
 export function createVfx(scene,overlay,feel=()=>true) {
   const particles=Array.from({length:F.pool},()=>({life:0}));

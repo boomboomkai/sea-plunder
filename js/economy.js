@@ -1,4 +1,6 @@
+import { assisted, palette } from './colors.js';
 import { unlockedFlag } from './weekly.js';
+import { createHaggler } from './crew.js';
 import * as THREE from 'three';
 import { PLAYER as P, PORT, WORLD, ENEMIES, TAU, BOARD, FLEET_FOLLOW as FOLLOW, VIEW, NAV, ORIGINAL_EVENTS, FLEET, PAINT, REPAIR } from './config.js';
 import { waveHeight } from './ocean.js';
@@ -22,6 +24,7 @@ export function lootUnits(gold,count) {
 
 export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const {cargo}=data;
+  const haggle=createHaggler(data);
   const crates=[],free=[],deliveries=[];
   const claims=new Map();
   const pendingFlagship=()=>deliveries.filter(crate=>!crate.owner).map(crate=>crate.value);
@@ -91,6 +94,7 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
   const rareWood=new THREE.MeshStandardMaterial({color:0x783bb2,flatShading:true});
   const straps=new THREE.MeshStandardMaterial({color:0xffbf65,flatShading:true});
   const ringMat=new THREE.MeshBasicMaterial({color:0x85ffb5,side:THREE.DoubleSide,transparent:true,depthWrite:false});
+  let alternate=false;
   const yardMat=ringMat.clone();
   yardMat.color.setHex(0xffcd77);
   const ringGeometry=new THREE.RingGeometry(PORT.radius-.25,PORT.radius,BOARD.segments);
@@ -358,13 +362,14 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
         if(q<1){i++;continue;}
         deliveries.splice(i,1);
         release(crate);
-        credit(crate.value);
-        batch+=crate.value;
-        vfx.damage({x,z,root:{position:{y}}},crate.value,'loot');
+        const value=haggle(crate.value);
+        credit(value);
+        batch+=value;
+        vfx.damage({x,z,root:{position:{y}}},value,'loot');
         fx.sound('unload');
         if(nextHold()===undefined) unloading=false;
         fx.stat('unloadCrates');
-        fx.event('unload',crate.value);
+        fx.event('unload',value);
       }
       endBatch();
 
@@ -421,6 +426,11 @@ export function createEconomy(scene,overlay,player,data,floats,vfx,fx) {
       }
     },
     render(camera,t){
+      if(assisted!==alternate){
+        alternate=assisted;
+        ringMat.color.setHex(assisted?palette.ally:0x85ffb5);
+        yardMat.color.setHex(assisted?palette.monster:0xffcd77);
+      }
       for(const {mesh,label,x,z} of rings){
         mesh.position.set(x,waveHeight(x,z,t)+.24,z);
         mesh.material.opacity=.58+.28*Math.sin(t*3);

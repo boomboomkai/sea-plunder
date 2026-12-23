@@ -1,4 +1,5 @@
 import { challenge,claimed } from './weekly.js';
+import { createShareCard } from './shareCard.js';
 import { CHAPTERS, QUESTS, ENEMIES, FLOW, PLAYER, PORT, UI, TUTORIAL, TUTORIAL_GUIDE, ACHIEVEMENTS, TROPHIES, DAILY, SETTINGS } from './config.js';
 import { canAffordUpgrade } from './economy.js';
 import { isFinalBand, playerStats, totalRank, upgradeCost, levelList } from './progression.js';
@@ -9,6 +10,10 @@ import { FLEET_TACTICS } from './config.js';
 import { createShipyard } from './shipyard.js';
 import { decodeBackup } from './backup.js';
 import { hasImportBackup } from './save.js';
+import { createLogbook } from './logbook.js';
+import { canAffordCrew, crewBonus } from './crew.js';
+import { codexWaiting } from './codex.js';
+import { bindAccessibility } from './accessibility.js';
 import { hapticsSupported } from './haptics.js';
 
 const get=id=>document.getElementById(id);
@@ -27,7 +32,8 @@ const money=value=>{
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
 
 const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'造船廠',help:'操作說明',restart:'重新開始',backup:'備份存檔',install:'全螢幕遊玩',victory:'傳說海盜王'};
-const subPages=['help','restart','achievements','install','backup'];
+Object.assign(titles,{share:'分享戰績',crew:'船員',codex:'圖鑑'});
+const subPages=['help','restart','achievements','install','backup','share'];
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
 const upgrades=['船體','火砲','貨艙','航速'];
@@ -153,6 +159,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   const newAdventure=get('new-adventure');
   newAdventure.hidden=!hadSave;
   const shipyard=createShipyard(data,actions.shipyard,actions.fleet,refreshUpgrade);
+  const logbook=createLogbook(data,actions.logbook);
+  const crewButton=get('crew-open'),codexDot=get('codex-dot');
   const orders=get('fleet-orders');
   const salvageButton=get('fleet-salvage');
   const tacticButtons=orders.querySelectorAll('[data-tactic]');
@@ -176,7 +184,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     const shipName=document.createElement('b');
     shipName.textContent=name;
     const next=loadout.every(level=>level>=PLAYER.maxLevel)&&!isFinalBand(type)?'・購買下一艘船可繼續變強':'';
-    get('upgrade-total').replaceChildren(shipName,`・裝備總階級 ${totalRank(type,equipment)}・金幣 ${coins.format(data.gold)}${next}`);
+    get('upgrade-total').replaceChildren(shipName,`・裝備總階級 ${totalRank(type,equipment)}・金幣 ${coins.format(data.gold)}${data.crew.gunner?`・砲手傷害 +${Number((crewBonus(data,'gunner')*100).toFixed(1))}%`:''}${next}`);
     cards.forEach(({name,title,levels,stats,button},i)=>{
       const level=loadout[i],max=level>=PLAYER.maxLevel;
       const nextLevels=loadout.slice();
@@ -309,6 +317,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     questLog.scrollTop=0;
   }
   function open(next){
+    if(mode==='share') share.release();
     setDrawer(false);
     if(!menu.open) focusBefore=document.activeElement;
     if(mode==='upgrade'&&next!=='upgrade') shipyard.close();
@@ -335,17 +344,20 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(next==='achievements') showcase();
     if(next==='backup') resetBackup();
     if(next==='quest-log') refreshQuestLog();
+    if(next==='crew'||next==='codex') logbook[next]();
     if(!menu.open){
       content.inert=true;
       menu.show();
     }
     actions.enabled(false);
-    if(next==='chart'||next==='quest-log') get('close-menu').focus({preventScroll:true});
+    if(['chart','quest-log','crew','codex'].includes(next)) get('close-menu').focus({preventScroll:true});
   }
   function close(){
     if(mode==='title'||mode==='play') return;
+    if(mode==='share') share.release();
     if(mode==='upgrade') shipyard.close();
-    const chart=mode==='chart',questLogOpen=mode==='quest-log';
+    if(mode==='codex'&&logbook.back()) return;
+    const chart=mode==='chart',questLogOpen=mode==='quest-log',book=mode==='crew'||mode==='codex';
     mode='play';
     menu.close();
     content.inert=false;
@@ -357,12 +369,14 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       chartButton.setAttribute('aria-expanded','false');
       drawerTab.focus({preventScroll:true});
     }
+    if(book) drawerTab.focus({preventScroll:true});
     if(questLogOpen){
       questButton.setAttribute('aria-expanded','false');
       drawerTab.focus({preventScroll:true});
     }
   }
   function back(){
+    if(mode==='share') return share.back();
     if(!title.hidden){
       mode='title';
       menu.close();
@@ -454,6 +468,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(subPages.includes(mode)) back();
     else close();
   });
+  const share=createShareCard(data,player,open,close);
+  for(const id of ['crew','codex']) get(id+'-open').addEventListener('click',()=>{if(mode==='play') open(id);});
   get('achievements-open').addEventListener('click',()=>open('achievements'));
   get('achievements-back').addEventListener('click',back);
   get('tutorial-skip').addEventListener('click',()=>{actions.skipTutorial();get('tutorial-skip').hidden=true;});
@@ -507,6 +523,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   let lastRun,lastWave,lastRest,lastCount,lastSeconds,lastClock;
   weeklyAction.addEventListener('click',actions.startWeekly);
   endlessAction.addEventListener('click',()=>endless.active?actions.leaveEndless():actions.startEndless());
+  bindAccessibility(data.settings,soundSettings);
   get('quality').addEventListener('change',event=>soundSettings('quality',event.target.value));
   get('control-mode').addEventListener('change',event=>soundSettings('controlMode',event.target.value));
   sensitivity.addEventListener('input',event=>soundSettings('sensitivity',Number(event.target.value)));
@@ -674,6 +691,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   return {
     updateReady(apply){applyUpdate=apply;updateNotice.hidden=false;},
     skipTitle,victory,reward,toast,notifyGuide,
+    recordResult:share.record,
     updateDaily(){if(retention.rollDay()) refreshDaily();},
     sailed(){dragged=true;},
     tutorialPop(t){
@@ -701,6 +719,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     yard(t){yardUntil=t+FLOW.introHint;},
     update(t,dt,camera,fps){
       if(mode!=='play') return;
+      share.update(t);
       orders.hidden=!data.escorts.some(Boolean);
       if(shownSalvage!==data.fleetSalvage){
         shownSalvage=data.fleetSalvage;
@@ -761,6 +780,9 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       hp.hidden=player.critical;
       const affordable=canAffordUpgrade(data);
       upgradeButton.classList.toggle('affordable',affordable);
+      crewButton.classList.toggle('affordable',canAffordCrew(data));
+      const waiting=codexWaiting(data);
+      if(codexDot.hidden===waiting){codexDot.hidden=!waiting;drawerLabel();}
       get('hp-fill').style.width=`${player.hp/maxHp*100}%`;
       if(shownHp!==Math.ceil(player.hp)||shownHpMax!==maxHp){
         shownHp=Math.ceil(player.hp);

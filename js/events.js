@@ -1,3 +1,6 @@
+import { queueLabel,isAimed,labelRank } from './labelLayout.js';
+import { assisted, palette, pulse } from './colors.js';
+import { ASSIST_EFFECTS as A } from './config.js';
 import * as THREE from 'three';
 import { SAIL, HANDLING, EVENTS as E, EVENT_KEYS, ORIGINAL_EVENTS, ENEMIES, GATES, WORLD, FX, TAU } from './config.js';
 import { totalRank } from './progression.js';
@@ -5,6 +8,7 @@ import { createFormationPilot,moveEscort } from './formation.js';
 import { Ship } from './ship.js';
 import { waveHeight } from './ocean.js';
 import { labelFor } from './enemies.js';
+import { smokeFactor } from './skills.js';
 import { screenPosition } from './vfx.js';
 import { armGeometry,createSovereign } from './sovereignVisual.js';
 import { createWhale,landingProgress } from './whaleVisual.js';
@@ -56,9 +60,10 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   const lavaMaterial=new THREE.MeshBasicMaterial({color:0xff6425});
   const lightningMaterial=new THREE.MeshBasicMaterial({color:0xe9eaff});
   const storm=new THREE.Color(0x38536c),enrageSky=new THREE.Color(0x464055);
+  const alternate={value:false};
   const shield=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{time:{value:0}},
+    uniforms:{time:{value:0},alternate,blue:{value:new THREE.Color(palette.shield)},orange:{value:new THREE.Color(palette.warning)}},
     vertexShader:`
       varying vec3 viewNormal, viewDir;
       varying float height;
@@ -72,12 +77,14 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     `,
     fragmentShader:`
       uniform float time;
+      uniform bool alternate;
+      uniform vec3 blue,orange;
       varying vec3 viewNormal, viewDir;
       varying float height;
       void main(){
         float rim=pow(1.-clamp(dot(normalize(viewNormal),normalize(viewDir)),0.,1.),2.4);
         float sweep=pow(.5+.5*cos(height*22.-time*3.),10.);
-        gl_FragColor=vec4(mix(vec3(.025,.65,.32),vec3(.65,1.,.81),rim),
+        gl_FragColor=vec4(alternate?mix(blue,vec3(1.),rim):mix(vec3(.025,.65,.32),vec3(.65,1.,.81),rim),
           .09+rim*.83+sweep*.12);
         #include <colorspace_fragment>
       }
@@ -85,7 +92,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   });
   const mist=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{time:{value:0}},
+    uniforms:{time:{value:0},alternate,blue:{value:new THREE.Color(palette.shield)},orange:{value:new THREE.Color(palette.warning)}},
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -96,6 +103,8 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     fragmentShader:`
       varying vec2 p;
       uniform float time;
+      uniform bool alternate;
+      uniform vec3 blue,orange;
       void main(){
         float r=length(p);
         vec2 q=p+vec2(time*.07,-time*.035);
@@ -103,7 +112,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
           +sin(q.x*24.+q.y*23.)*.23;
         float density=smoothstep(-1.15,1.15,billow);
         float edge=1.-smoothstep(.56,1.,r);
-        gl_FragColor=vec4(mix(vec3(.02,.28,.12),vec3(.18,.82,.37),density),
+        gl_FragColor=vec4(alternate?orange*(.65+.35*density):mix(vec3(.02,.28,.12),vec3(.18,.82,.37),density),
           edge*(.06+.34*density));
         #include <colorspace_fragment>
       }
@@ -341,7 +350,7 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
   function clear(t,won){
     if(!fight) return false;
     const name=key,s=E[key];
-    const {boss,arms,kraken,clouds,visual,hitsTaken}=fight;
+    const {boss,arms,kraken,clouds,visual,hitsTaken,started}=fight;
     combat.removeShips(ships);
     const retired=ships.slice();
     for(const ship of retired) scene.remove(ship.root);
@@ -379,12 +388,12 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
     notice={text:'挑戰勝利！'+(first?'　獲得'+s.trophy:'　'+s.name),until:t+E.notice,kind:'win'};
     vfx.emit('coins',boss.x,1,boss.z);
     fx.sound('quest');
-    fx.reward(name,{gold,gems},player.hitsTaken===hitsTaken);
+    fx.reward(name,{gold,gems},player.hitsTaken===hitsTaken,t-started);
     return true;
   }
   function hurt(damage,t){
     const hp=player.hp;
-    if(!player.hit(damage,t)) return;
+    if(!player.hit(damage*smokeFactor(player,t),t)) return;
     vfx.damage(player,hp-player.hp);
     fx.hurt(hp-player.hp,true);
     }
@@ -704,6 +713,15 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       scene.fog?.color.lerp(stormColor,tint);
     }
     if(!fight) return;
+    if(alternate.value!==assisted){
+      alternate.value=assisted;
+      warning.color.setHex(assisted?palette.warning:0xff313c);
+      path.color.setHex(assisted?palette.warning:0xff2631);
+      foam.color.setHex(assisted?palette.monster:0xa9edff);
+    }
+    warning.opacity=assisted?pulse(t):.64;
+    path.opacity=assisted?pulse(t,A.pathMin,A.pathMax):.39;
+    foam.opacity=assisted?warning.opacity:.85;
     const {boss,arms}=fight;
     if(key==='maelstrom'){
       const flash=(fx.flashes?.()??true)?clamp((flashEnd-t)/E.maelstrom.lightning.flash,0,1):0;
@@ -718,12 +736,9 @@ export function createEvents(scene,overlay,player,circles,monsters,combat,vfx,da
       boss.root.rotation.y=bearing(boss,player);
       fight.visual.update(t,t-fight.started,fight.phase,t-(fight.phaseAt??t),hazards);
       for(const arm of arms){
-        const p=arm.root.visible&&!arm.disabled&&arm.hp<arm.stats.hp&&distance(arm,player)<ENEMIES.labelRange&&screenPosition(camera,arm.x,8,arm.z);
-        arm.label.el.hidden=!p;
-        if(!p) continue;
-        arm.label.el.style.transform='translate('+p[0]+'px,'+p[1]+'px) translate(-50%,-100%)';
-        const filled=Math.ceil(arm.hp/arm.stats.hp*arm.label.segments.length);
-        arm.label.segments.forEach((part,i)=>part.classList.toggle('active',i<filled));
+        const d=distance(arm,player);
+        const p=arm.root.visible&&!arm.disabled&&(arm.hp<arm.stats.hp||isAimed(player,arm))&&d<ENEMIES.labelRange&&screenPosition(camera,arm.x,8,arm.z);
+        queueLabel(arm.label,p,arm,labelRank.tentacle,d);
       }
     }
     for(let i=fight.models.length-1;i>=0;i--){

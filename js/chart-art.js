@@ -1,4 +1,5 @@
-﻿import { ENEMIES, TAU, WORLD } from './config.js';
+﻿import { assisted, cssColors } from './colors.js';
+import { ENEMIES, TAU, WORLD } from './config.js';
 
 export const WIDTH=1200, HEIGHT=800;
 export const FIELD={left:55,top:108,width:1090,height:630};
@@ -41,7 +42,7 @@ export function icon(ctx,name,px,py,size=1){
   ctx.lineWidth=1.65;
   ctx.lineCap='round';
   ctx.lineJoin='round';
-  ctx.fillStyle=ctx.strokeStyle=name==='skull'?RED:INK;
+  ctx.fillStyle=ctx.strokeStyle=name==='skull'?(assisted?cssColors.deepOrange:RED):INK;
   switch(name){
     case 'anchor':
       shape(ctx,'M0 -5 a2 2 0 1 0 0 -4 a2 2 0 1 0 0 4 M0 -5 V8 M-4 -2 H4 M-8 2 Q-8 8 0 9 Q8 8 8 2 M-10 4 L-8 2 L-5 4 M5 4 L8 2 L10 4');
@@ -256,7 +257,7 @@ function seaDoodles(ctx){
   ctx.restore();
 }
 
-export function parchment(emblem){
+export function parchment(emblem,textScale=1){
   const canvas=layer(WIDTH,HEIGHT),ctx=canvas.getContext('2d'),random=seeded(61099);
   ctx.save();
   ctx.clip(paperEdge);
@@ -297,7 +298,7 @@ export function parchment(emblem){
   compass(ctx,1000,235);
   ctx.fillStyle=INK;
   ctx.textAlign='center';
-  ctx.font='23px "Kaiti TC", KaiTi, "SP Title", serif';
+  ctx.font=23*textScale+'px "Kaiti TC", KaiTi, "SP Title", serif';
   ENEMIES.zones.forEach((zone,i)=>{
     const radius=(zone.min+zone.max)/2;
     const angle=[.87,1.93,2.22][i]??2.22;
@@ -320,7 +321,7 @@ export function parchment(emblem){
     ctx.globalAlpha=1;
   }else icon(ctx,'skull',547,72,1.15);
   ctx.fillStyle=INK;
-  ctx.font='32px "SP Title",serif';
+  ctx.font=32*textScale+'px "SP Title",serif';
   ctx.fillText('航海圖',615,83);
   ctx.restore();
   return canvas;
