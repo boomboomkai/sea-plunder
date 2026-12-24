@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v30';
+const CACHE = 'sea-plunder-v31';
 // Audio is large and rarely changes, so it outlives shell releases. Rename an audio file
 // (or bump this name) when its content changes.
 const MEDIA_CACHE = 'sea-plunder-media-v1';
@@ -70,6 +70,7 @@ const SHELL = [
   'js/raceCourses.js',
   'js/race.js',
   'js/raceVisual.js',
+  'js/raceShare.js',
   'js/raceOnline.js',
   'js/raceOnlineConfig.js',
   'debug/racebot.js',

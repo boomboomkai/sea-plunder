@@ -85,8 +85,14 @@ export function createOcean(scene, circles) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   scene.add(mesh);
+  const harbor=uniforms.coastlines.value[0].clone();
   return {
     mesh,
+    // A race can borrow one shoreline for its own island and use other sea colours; empty arguments restore both.
+    race(circle,colors=[W.deep,W.blue,W.shallowColor]){
+      uniforms.coastlines.value[0].copy(circle?harbor.clone().set(circle.x,circle.z,circle.r):harbor);
+      ['deep','blue','shallow'].forEach((key,i)=>uniforms[key].value.set(colors[i]));
+    },
     quality(segments){
       if(mesh.geometry.parameters.widthSegments===segments) return;
       mesh.geometry.dispose();

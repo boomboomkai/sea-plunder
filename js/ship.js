@@ -17,7 +17,7 @@ export function shipHandling(ship) {
   };
 }
 
-export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)) {
+export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship),grip=1) {
   const {radius,thrust}=handling;
   const turnBoost=(input.turnBoost??1)*(ship.turnFactor??1);
   const turn=handling.turn*turnBoost;
@@ -47,7 +47,7 @@ export function stepHandling(ship,input,dt,result={},handling=shipHandling(ship)
     const target=(input.cruiseSpeed??top)*throttle*alignment*(input.boost??1)*(ship.boostFactor??1)*(ship.speedFactor??1)*(ship.critical?REPAIR.speed:1);
     const drag=H.waterDrag/top;
     forward+=(drag*(target*target-forward*Math.abs(forward))+thrust*(input.thrustBoost??1)*(ship.thrustFactor??1)*Math.max(0,target-forward))*dt;
-    lateral*=Math.exp(-H.lateralDrag*dt);
+    lateral*=Math.exp(-H.lateralDrag*grip*dt);
   }
   ship.vx=forward*sin+lateral*cos;
   ship.vz=forward*cos-lateral*sin;
@@ -127,7 +127,7 @@ export class Ship {
     this.onSailSound?.(sail<old?'sail_unfurl':'sail_furl');
   }
 
-  move(input,dt) {
+  move(input,dt,grip) {
     if(this.deadAt!==null || this.disabled || dt<=0) return;
     if(!this.isPlayer){
       const speed=input.throttle*(input.align?Math.max(H.enemyAlignFloor,Math.cos(angleDifference(input.heading,this.heading))):1);
@@ -138,7 +138,7 @@ export class Ship {
       this.handling=shipHandling(this);
       this.handlingStats=this.stats;
     }
-    const {yaw,turn,speed,acceleration}=stepHandling(this,input,dt,this.motion,this.handling);
+    const {yaw,turn,speed,acceleration}=stepHandling(this,input,dt,this.motion,this.handling,grip);
     this.roll=THREE.MathUtils.lerp(this.roll,-yaw/turn*clamp(speed/this.stats.speed,0,1)*S.turnLean,ease(S.poseEase,dt));
     this.pitch=THREE.MathUtils.lerp(this.pitch,-clamp(acceleration/this.stats.speed,-1,1)*S.pitch,ease(S.poseEase,dt));
   }

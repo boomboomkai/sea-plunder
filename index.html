@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/hud.css?v=30">
+  <link rel="stylesheet" href="./css/hud.css?v=31">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_green_normal.webp">
@@ -76,7 +76,7 @@
   <div id="hurt" aria-hidden="true"></div>
   <div id="game-hud" hidden>
     <div id="race-hud" hidden>
-      <div class="race-bar"><strong id="race-time"></strong><span id="race-count"></span><i><u id="race-progress"></u></i></div>
+      <div class="race-bar"><strong id="race-time"></strong><span id="race-count"></span><small id="race-target" hidden></small><i><u id="race-progress"></u></i></div>
       <div class="race-tools"><button class="primary-button" type="button" id="race-leave">離開</button><button class="primary-button" type="button" id="race-restart">重跑</button></div>
       <button class="pause" type="button" id="race-pause" aria-label="暫停"></button>
       <output id="race-note" role="status"></output><span id="race-arrow" hidden>➤</span>
@@ -307,8 +307,10 @@
       <div id="share-content" class="menu-content" hidden>
         <canvas id="share-preview" width="0" height="0" aria-label="戰績預覽" role="img" hidden></canvas>
         <small id="share-status" role="status"></small>
+        <input id="share-link" type="text" readonly aria-label="挑戰連結" hidden>
         <div class="share-actions">
           <button id="share-send" class="primary-button" type="button" hidden>分享</button>
+          <button id="share-copy" type="button" hidden>複製挑戰連結</button>
           <button id="share-save" type="button" disabled>儲存圖片</button>
           <button id="share-back" type="button">返回</button>
         </div>

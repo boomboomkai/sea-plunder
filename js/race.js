@@ -1,11 +1,11 @@
 import { RACE as R, SKILLS } from './config.js';
-import { courses,gateAt,crossing,hazardAt,field,distance,award } from './raceCourses.js';
+import { courses,across,outline,gateAt,crossing,hazardAt,field,distance,award } from './raceCourses.js';
 import { Ship,resolveCollisions } from './ship.js';
 import { createRaceVisual } from './raceVisual.js';
+import { clock,challengeLink,versus } from './raceShare.js';
 import { cleanNick,onlineReady,submitTime,loadBoard } from './raceOnline.js';
 
 const get=id=>document.getElementById(id);
-const clock=ms=>ms==null?'尚無紀錄':Math.floor(ms/60000)+':'+((ms%60000)/1000).toFixed(3).padStart(6,'0');
 const medals=['未獲獎牌','銅牌','銀牌','金牌'];
 const ghostKey=id=>'seaPlunder.ghost.'+id;
 const turn=SKILLS.list.turn;
@@ -20,14 +20,14 @@ function readGhost(id,best){
 
 export function obstacles(run,p,dt,burst){
   const {course,t,contacts}=run,circles=[];
-  for(const g of course.gates){
-    const {x,z,width}=gateAt(g,t);
-    for(const side of [-1,1]) circles.push({x:x+side*width/2,z,r:R.pole});
+  for(const g of course.lap??course.gates){
+    const center=gateAt(g,t);
+    for(const side of [-1,1]) circles.push({...across(center,side*g.width/2),r:R.pole});
   }
   for(const base of course.hazards){
     const h=hazardAt(base,t,contacts.get(base));
     if(h.hidden||h.flying) continue;
-    if(h.type==='reef'){circles.push(h);continue;}
+    if(['reef','floe','atoll','lighthouse','iceberg'].includes(h.type)){circles.push(h);continue;}
     if(h.type==='pool'||h.type==='current'){field(p,h,dt);continue;}
     const dx=p.x-h.x,dz=p.z-h.z,d=Math.hypot(dx,dz);
     if(d>=p.radius+h.r) continue;
@@ -46,7 +46,7 @@ export function obstacles(run,p,dt,burst){
 }
 
 export function createRace(scene,player,data,actions){
-  let run,p,visual,page,serial=0;
+  let run,p,visual,page,target=null,serial=0;
   const hud=get('race-hud'),panel=get('race-content'),button=get('race-turn');
   const best=id=>data.race.best[id];
   function start(id){
@@ -63,7 +63,12 @@ export function createRace(scene,player,data,actions){
     run={course,phase:'countdown',wait:R.countdown,gate:0,t:0,ms:0,hits:0,splits:[],
       contacts:new Map(),frames:[],outside:0,ready:0,boost:0,deltaUntil:0};
     const ghost=data.settings.raceGhost?readGhost(id,best(id)):[];
-    visual=createRaceVisual(scene,run,p,ghost);
+    visual=createRaceVisual(scene,run,p,ghost,actions.motion?.());
+    const look=R.looks[course.look??'day'];
+    p.model.userData.lantern?.(look[6]);
+    actions.sea?.(course.hazards.find(h=>h.type==='atoll'),look[7]);
+    get('race-target').hidden=target?.id!==id;
+    if(target) get('race-target').textContent='目標 '+clock(target.ms);
     document.body.classList.add('racing');
     hud.hidden=false;
     page=null;serial++;
@@ -75,7 +80,7 @@ export function createRace(scene,player,data,actions){
   function leave(){
     if(!run) return;
     serial++;page=null;
-    visual.dispose();p.dispose();
+    visual.dispose();p.dispose();actions.sea?.();
     run=p=visual=null;
     hud.hidden=true;
     document.body.classList.remove('racing');
@@ -108,7 +113,7 @@ export function createRace(scene,player,data,actions){
     }
     const a={x:p.x,z:p.z,heading:p.heading},on=t<r.boost;
     p.turnFactor=on?turn.turn:1;p.boostFactor=on?turn.speed:1;p.thrustFactor=on?turn.thrust:1;
-    p.move(input,dt);
+    p.move(input,dt,c.grip);
     r.t+=dt;
     obstacles(r,p,dt,visual.burst);
     const f=crossing(a,p,c.gates[r.gate],t,dt);
@@ -139,7 +144,7 @@ export function createRace(scene,player,data,actions){
     r.outside=away?r.outside+dt:0;
     if(r.outside>=R.rescue){
       const g=r.gate?gateAt(c.gates[r.gate-1],r.t):R.start;
-      Object.assign(p,{x:g.x,z:g.z,vx:0,vz:0,heading:Math.PI});
+      Object.assign(p,{x:g.x,z:g.z,vx:0,vz:0,heading:Math.PI-(g.angle??0)});
       r.outside=0;actions.focus(p);
     }
   }
@@ -154,7 +159,9 @@ export function createRace(scene,player,data,actions){
     p.render(t,dt,true);
     visual.update(camera);
     get('race-time').textContent=clock(ms);
-    get('race-count').textContent='旗門 '+gate+' / '+course.gates.length;
+    const lap=course.lap?.length;
+    get('race-count').textContent=lap?'第 '+Math.min(course.laps,Math.floor(gate/lap)+1)+' / '+course.laps+' 圈・旗門 '+(gate===lap*course.laps?lap:gate%lap)+' / '+lap:
+      '旗門 '+gate+' / '+course.gates.length;
     get('race-progress').style.width=100*gate/course.gates.length+'%';
     const note=get('race-note'),late=delta>=0,showDelta=t>=1&&t<deltaUntil&&!outside;
     const text=wait>0?String(Math.ceil(wait)):outside?'偏離賽道，'+Math.ceil(R.rescue-outside)+' 秒後送回':
@@ -199,23 +206,28 @@ export function createRace(scene,player,data,actions){
   }
   // The course drawn as a small chart, sailing from left to right.
   function chart(parent,c){
-    const n=c.path.length,px=i=>8+(i+1)*104/n,py=v=>25-v*.22;
-    const points=[[8,25],...c.path.map((v,i)=>[px(i),py(v)])];
+    const points=outline(c,104,30).map(([x,y])=>[x+8,y+(c.lap?10:12)]),n=points.length-1;
     const line=points.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L');
-    const marks=c.path.map((v,i)=>i===n-1?'':`<circle cx="${px(i).toFixed(1)}" cy="${py(v).toFixed(1)}" r="1.7" fill="#e2432f" stroke="#fff3cf" stroke-width=".7"/>`).join('');
+    const island=c.lap?'<circle cx="60" cy="25" r="8" fill="#f3dca0"/><circle cx="60" cy="25" r="5.4" fill="#54d9cf"/>':'';
+    const marks=points.slice(1,-1).map(([x,y])=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.7" fill="#e2432f" stroke="#fff3cf" stroke-width=".7"/>`).join('');
     const [x,y]=points[n];
-    box(parent,'race-chart').innerHTML=`<svg viewBox="0 0 120 50" aria-hidden="true"><path d="M${line}" fill="none" stroke="#0b566f" stroke-width="3.4" stroke-linejoin="round" opacity=".45"/><path d="M${line}" fill="none" stroke="#fff3cf" stroke-width="1.3" stroke-dasharray="2.6 2" stroke-linejoin="round"/>${marks}<circle cx="8" cy="25" r="2.6" fill="#5fd38a" stroke="#fff" stroke-width=".9"/><path d="M${x.toFixed(1)} ${y.toFixed(1)}v-10h7l-2 2.5 2 2.5h-7" fill="#f2c14e" stroke="#4a2c17" stroke-width=".9" stroke-linejoin="round"/></svg>`;
+    box(parent,'race-chart '+(c.look??'day')).innerHTML=`<svg viewBox="0 0 120 50" aria-hidden="true">${island}<path d="M${line}" fill="none" stroke="#0b566f" stroke-width="3.4" stroke-linejoin="round" opacity=".45"/><path d="M${line}" fill="none" stroke="#fff3cf" stroke-width="1.3" stroke-dasharray="2.6 2" stroke-linejoin="round"/>${marks}<circle cx="${points[0][0].toFixed(1)}" cy="${points[0][1].toFixed(1)}" r="2.6" fill="#5fd38a" stroke="#fff" stroke-width=".9"/><path d="M${x.toFixed(1)} ${y.toFixed(1)}v-10h7l-2 2.5 2 2.5h-7" fill="#f2c14e" stroke="#4a2c17" stroke-width=".9" stroke-linejoin="round"/></svg>`;
   }
   function menu(){
     show('courses','賽道模式');
+    if(target){
+      const card=box(panel,'race-invite');
+      add(card,'strong','朋友邀你挑戰：'+courses.find(c=>c.id===target.id).name+' '+clock(target.ms));
+      add(card,'button','接受挑戰',()=>start(target.id));
+    }
     const list=box(panel,'race-cards');
-    for(const [i,c] of courses.entries()){
+    for(const c of courses){
       const row=box(list,'race-card','article'),medal=data.race.medals[c.id]??0;
       chart(row,c);
       medalIcon(row,medal);
       add(row,'h3',c.name);
-      add(row,'small',c.level+'・'+c.gates.length+' 道旗門');
-      add(row,'small','礁岩、漂流桶'+(i?'、水雷、洋流':'')+(i===2?'、漩渦、移動旗門':'')).className='race-danger';
+      add(row,'small',c.level+'・'+(c.lap?c.lap.length+' 道旗門 × '+c.laps+' 圈':c.gates.length+' 道旗門'));
+      add(row,'small',c.danger).className='race-danger';
       const goals=box(row,'race-goals');
       for(const level of [3,2,1]){
         const goal=add(goals,'span',clock(c.times[level-1]).slice(0,-2));
@@ -237,7 +249,7 @@ export function createRace(scene,player,data,actions){
   const uploads=new Map();
   function upload(id){
     const nick=data.race.nick,ms=best(id)?.ms,key='seaPlunder.sent.'+id,receipt=JSON.stringify([ms,nick]);
-    if(actions.ranked===false||!ms||!nick||!onlineReady()) return Promise.resolve();
+    if(!courses.find(c=>c.id===id)?.online||actions.ranked===false||!ms||!nick||!onlineReady()) return Promise.resolve();
     try{if(localStorage.getItem(key)===receipt) return Promise.resolve();}catch{}
     if(uploads.has(id)) return uploads.get(id).then(()=>upload(id));
     const task=submitTime(id,ms,nick).then(value=>{
@@ -262,6 +274,11 @@ export function createRace(scene,player,data,actions){
   }
   async function standings(c,resultOnly){
     const token=serial,id=c.id;
+    if(!c.online){
+      if(!resultOnly) add(panel,'p','個人最佳 '+clock(best(id)?.ms));
+      add(panel,'small','此賽道的線上排行榜即將開放');
+      return;
+    }
     if(!onlineReady()){
       add(panel,'p','線上排行榜尚未開放');
       if(!resultOnly) add(panel,'p','個人最佳 '+clock(best(id)?.ms));
@@ -303,7 +320,7 @@ export function createRace(scene,player,data,actions){
     standings(c,false);
   }
   function result(){
-    const {course:c,reward,ms}=run;
+    const {course:c,reward,ms,hits}=run;
     show('result',c.name+' ・ 完賽');
     const sheet=box(panel,'race-result'),left=box(sheet,'race-score'),right=box(sheet,'race-next');
     medalIcon(left,reward.medal);
@@ -311,11 +328,27 @@ export function createRace(scene,player,data,actions){
     add(left,'span',run.record?'新紀錄！':'個人最佳 '+clock(best(c.id)?.ms)).className=run.record?'race-record':'';
     const goal=c.times[reward.medal];
     add(left,'small',goal?'離'+medals[reward.medal+1]+'還差 '+((ms-goal)/1000).toFixed(2)+' 秒':'已拿下最高的金牌！');
+    if(target?.id===c.id) add(left,'b',versus(ms,target.ms));
     if(reward.gold) add(left,'small','獲得 '+reward.gold.toLocaleString('zh-TW')+' 金幣、'+reward.gems+' 寶石');
     add(right,'button','再跑一次',()=>start(c.id));
+    add(right,'button','分享成績',()=>share(c,ms,reward.medal,hits));
     add(right,'button','排行榜',()=>board(c));
     add(right,'button','返回港灣',leave);
     standings(c,true);
+  }
+  function share(c,ms,medal,hits){
+    actions.share({name:c.name,level:c.level,time:clock(ms),medal,hits,gates:c.gates.length,look:c.look??'day',
+      line:outline(c,430,170),loop:!!c.lap,link:challengeLink(c.id,ms),
+      message:'我在怒海掠奪者「'+c.name+'」跑出 '+clock(ms)+'，來挑戰我！'},result);
+  }
+  // A challenge from a link stays for this visit only.
+  function invite(challenge){target=challenge;menu();}
+  // Unit direction the camera looks ahead in: north on open courses, towards the next gate on a loop.
+  function lead(v){
+    const next=run.course.lap&&run.course.gates[run.gate];
+    if(!next) return run.course.lap?v.set(0,0):v.set(0,-1);
+    const g=gateAt(next,run.t),d=Math.hypot(g.x-p.x,g.z-p.z)||1;
+    v.set((g.x-p.x)/d,(g.z-p.z)/d);
   }
   function pause(){
     show('pause','賽道暫停');
@@ -339,5 +372,5 @@ export function createRace(scene,player,data,actions){
   // Mobile browsers do not send click while another finger holds the wheel.
   button.addEventListener('pointerdown',event=>{event.preventDefault();if(event.pointerType!=='mouse'||event.button===0) use('turn');});
   button.addEventListener('click',event=>{if(event.detail===0) use('turn');});
-  return {start,step,render,state,leave,use,restart,back,pause,get ship(){return p;},get time(){return run?.t;}};
+  return {start,step,render,state,leave,use,restart,back,pause,invite,lead,get look(){return run?.course.look;},get ship(){return p;},get time(){return run?.t;}};
 }

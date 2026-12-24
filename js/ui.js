@@ -152,7 +152,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     return {name,title,levels,stats,button};
   });
   let shownGold=data.gold,shownGems=-1,shownHp=-1,shownCargo=-1,shownHpMax=-1,shownCargoMax=-1;
-  let mode='title',noticeUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
+  let invited=false,mode='title',noticeUntil=0,yardUntil=0,hudTime=0,lastQuest=-1,shownProgress=-1,lastGate=-1,shownSunk=-1;
   let focusBefore=null,lastQuestHint='',lastCoach='';
   let noticedQuest=quests.snapshot();
   start.textContent=hadSave?'繼續航行':'開始航行';
@@ -659,11 +659,20 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     if(choice?.outcome==='accepted') finishInstall('done');
   });
   let seenInstall=null;try{seenInstall=localStorage.getItem(INSTALL_KEY);}catch{}
+  // Runs once the studio splash is gone, on the title screen or in the game.
+  function whenTitle(run){
+    invited=true;
+    const wait=setInterval(()=>{
+      if(document.getElementById('studio-splash')) return;
+      clearInterval(wait);
+      if(!menu.open&&!actions.racing()) run();
+    },200);
+  }
   if(!seenInstall&&!standalone()&&matchMedia('(pointer: coarse)').matches){
     const waitTitle=setInterval(()=>{
       if(document.getElementById('studio-splash')||title.hidden) { if(title.hidden) clearInterval(waitTitle); return; }
       clearInterval(waitTitle);
-      if(mode==='title'&&!menu.open) setTimeout(()=>{if(mode==='title'&&!menu.open) openInstall();},600);
+      if(!invited&&mode==='title'&&!menu.open) setTimeout(()=>{if(mode==='title'&&!menu.open) openInstall();},600);
     },400);
   }
   for(const [id,key] of [['toggle-sfx','sfxOn'],['toggle-music','musicOn'],['toggle-mute','muted'],['toggle-shake','shake'],['toggle-haptics','haptics'],['toggle-fps','showFps']]){
@@ -674,6 +683,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   }
   function escape(){
     if(mode==='race') return actions.raceBack();
+    if(mode==='share') return back();
     if(actions.racing()) return actions.racePause();
     if(mode==='victory'||mode==='title') return;
     if(mode==='play'&&!dailyPanel.hidden) showDaily(false);
@@ -706,6 +716,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
 
   return {
+    whenTitle,shareRace:share.race,
     openRace:()=>open('race'),closeRace,
     startFromTitle(){if(!title.hidden){closeRace();skipTitle();}},
     updateReady(apply){applyUpdate=apply;updateNotice.hidden=false;},

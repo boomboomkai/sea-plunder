@@ -37,18 +37,21 @@ import { createSkillVisual } from './skillVisual.js';
 import { crewBonus,crewIds,healAmount,trainCrew,cleanCrew } from './crew.js';
 import { claimCodex } from './codex.js';
 import { createTutorial } from './tutorial.js';
+import { readChallenge,withoutChallenge } from './raceShare.js';
 import { createUI } from './ui.js';
 import { createFog } from './fog.js';
 import { enableLandscapeFullscreen, measureViewport, surface, viewport } from './viewport.js';
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v30',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v31',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });
 enableLandscapeFullscreen();
 const debug=new URLSearchParams(location.search).get('debug')==='1';
+const raceInvite=readChallenge(location.search);
+if(raceInvite) history.replaceState(null,'',location.pathname+withoutChallenge(location.search)+location.hash);
 const previous=loadSave(),data=previous??cleanSave();
 const haptics=createHaptics(data.settings);
 const audio=createAudio(data.settings,{studioSplash:!debug});
@@ -458,12 +461,24 @@ function restart(){
 }
 // Leaving a race puts the ship back in the harbor, so it may only be entered from there.
 const raceAvailable=()=>!endless.active&&inHarbor(player)&&player.deadAt===null;
-const hiddenAtRace=new Map(),raceFocus=new THREE.Vector2();
+const hiddenAtRace=new Map(),raceFocus=new THREE.Vector2(),raceLead=new THREE.Vector2(0,-1);
+const raceWater={swell:0,water:new THREE.Color()};
+// The day and weather outside stand still during a race; the next normal frame sets all of this again.
+function raceLight(look='day'){
+  const [sky,fog,light,power,ambient,water]=RACE.looks[look];
+  scene.background.set(sky);scene.fog.color.set(fog);
+  [scene.fog.near,scene.fog.far]=VIEW.fog;
+  sun.color.set(light);sun.intensity=VIEW.sunPower*power;
+  hemisphere.intensity=VIEW.ambient*ambient;
+  raceWater.water.set(water);
+}
 const race=createRace(scene,player,data,{
   allowed:()=>!endless.active,available:raceAvailable,locked:()=>ui.toast('回到港灣才能參加賽道',now),
   active:()=>active&&!document.hidden,ranked:!debug,save,sound:id=>audio.play(id),
   open:()=>ui.openRace(),close:()=>ui.closeRace(),
-  focus:ship=>focus.set(ship.x,ship.z),
+  focus:ship=>{focus.set(ship.x,ship.z);raceLead.set(0,-1);},
+  sea:ocean.race,motion:()=>!disableRain&&!reducedMotion.matches,
+  share:(result,back)=>ui.shareRace(result,back),
   control:ship=>{debugSteering=null;joystick.control(ship);joystick.setEnabled(active&&!document.hidden);},
   enter(){
     ui.startFromTitle();
@@ -743,14 +758,18 @@ function frame(stamp){
     }
     const ship=race.ship;
     focus.lerp(raceFocus.set(ship.x,ship.z),1-Math.exp(-dt*VIEW.follow));
-    // Courses always run north, so look a little ahead of the ship.
+    // Look a little ahead of the ship: north on open courses, towards the next gate on a loop.
     const {height,ahead}=RACE.view;
-    camera.position.set(focus.x,height,focus.y-ahead+height);
-    camera.lookAt(focus.x,0,focus.y-ahead);
+    race.lead(raceFocus);
+    raceLead.lerp(raceFocus,1-Math.exp(-dt*RACE.turnView));
+    const lookX=focus.x+raceLead.x*ahead,lookZ=focus.y+raceLead.y*ahead;
+    camera.position.set(lookX,height,lookZ+height);
+    camera.lookAt(lookX,0,lookZ);
     camera.updateMatrixWorld();
     sun.target.position.set(focus.x,0,focus.y);
     sun.position.fromArray(VIEW.sun).add(sun.target.position);
-    ocean.update(ship.x,ship.z,race.time,null,weather);
+    raceLight(race.look);
+    ocean.update(ship.x,ship.z,race.time,null,raceWater);
     race.render(camera,dt);
     renderer.shadowMap.needsUpdate=true;
     renderer.render(scene,camera);
@@ -934,6 +953,7 @@ if(debug){
   };
   ui.skipTitle();
 }
+if(raceInvite) ui.whenTitle(()=>race.invite(raceInvite));
 resize();
 new ResizeObserver(resize).observe(surface);
 renderer.setAnimationLoop(frame);

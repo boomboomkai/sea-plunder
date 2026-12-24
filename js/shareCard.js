@@ -14,7 +14,8 @@ export function snapshotResult(data,player,name,seconds,flawless,date=new Date()
   });
 }
 
-function paint(canvas,result,logo,title,body){
+// Wooden frame, game title and red ribbon shared by the battle and race cards.
+function frame(canvas,logo,title,body,heading){
   const {width:w,height:h}=C;
   canvas.width=w;
   canvas.height=h;
@@ -76,7 +77,36 @@ function paint(canvas,result,logo,title,body){
   }
   rect(145,181,910,90,gradient(181,90,'#ec6945','#b73222','#872016'));
   for(const y of [186,263]) rect(145,y,910,2,'#f6bd66');
-  text(result.name+'・通關',600,228,54,850,'#fff1ba',true);
+  text(heading,600,228,54,850,'#fff1ba',true);
+  text(C.address,803,540,27,620);
+  return {ctx,rect,text};
+}
+const seas={day:['#5fc8d3','#137f9e'],night:['#2d477c','#101d3f'],ice:['#d9f1fa','#6fb2d2'],lagoon:['#8ff0e2','#1fa9b0']};
+function paintRace(canvas,result,logo,title,body){
+  const {ctx,rect,text}=frame(canvas,logo,title,body,result.name+'・完賽');
+  const x=112,y=300,w=490,h=190,sea=ctx.createLinearGradient(0,y,0,y+h);
+  seas[result.look].forEach((color,i)=>sea.addColorStop(i,color));
+  rect(x-6,y-6,w+12,h+12,'#8a4a1f');
+  ctx.fillStyle=sea;ctx.fillRect(x,y,w,h);
+  const line=result.line.map(p=>[p[0]+x+30,p[1]+y+10]),trace=(width,color,dash=[])=>{
+    ctx.beginPath();line.forEach(p=>ctx.lineTo(...p));
+    ctx.setLineDash(dash);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.lineJoin='round';ctx.stroke();ctx.setLineDash([]);
+  };
+  const dot=([a,b],r,color)=>{ctx.beginPath();ctx.arc(a,b,r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#fff3cf';ctx.stroke();};
+  if(result.loop) dot([x+w/2,y+h/2],34,'#f3dca0');
+  trace(13,'#0b3f5866');trace(5,'#fff3cf',[10,7]);
+  line.slice(1,-1).forEach(p=>dot(p,7,'#e2432f'));
+  dot(line[0],10,'#5fd38a');dot(line.at(-1),10,'#f2c14e');
+  text(result.time,865,345,94,470,'#692316',true);
+  const level=result.medal,colors=['#b9a68b','#d08242','#c3ced6','#f2b92c'];
+  if(level) dot([700,430],23,colors[level]);
+  if(level) text(String(4-level),700,431,27,40);
+  text(['完賽','銅牌','銀牌','金牌'][level]+'・'+result.level+'・碰撞 '+result.hits+' 次',level?890:865,430,30,level?330:460);
+  text('來挑戰我！',865,482,38,460,'#b52d1e',true);
+  text(result.date,245,540,26,280);
+}
+function paint(canvas,result,logo,title,body){
+  const {rect,text}=frame(canvas,logo,title,body,result.name+'・通關');
   text(result.shipType+'　／　'+result.shipName,600,335,42,985);
   rect(102,373,996,2,'#ac702d');
   const elapsed=Math.floor(result.seconds);
@@ -93,40 +123,43 @@ function paint(canvas,result,logo,title,body){
   });
   rect(102,505,996,2,'#ac702d');
   text(result.date,245,540,26,280);
-  text(C.address,803,540,27,620);
 }
 
 export function createShareCard(data,player,open,close){
   const get=id=>document.getElementById('share-'+id);
   const notice=get('notice'),reopen=get('reopen'),canvas=get('preview'),status=get('status');
   const send=get('send'),save=get('save'),backButton=get('back');
-  let latest=null,until=0,fromAchievements=false,revision=0,blob=null,file=null;
+  const copy=get('copy'),linkBox=get('link');
+  let latest=null,racing=null,until=0,fromAchievements=false,revision=0,blob=null,file=null;
   const dismiss=()=>{notice.hidden=true;until=0;};
-  const back=()=>fromAchievements?open('achievements'):close();
+  const back=()=>racing?racing.back():fromAchievements?open('achievements'):close();
   function release(){
     revision++;
     blob=file=null;
-    canvas.hidden=send.hidden=save.disabled=true;
+    canvas.hidden=send.hidden=copy.hidden=linkBox.hidden=save.disabled=true;
     canvas.width=canvas.height=0;
     status.textContent='';
   }
-  async function show(history){
-    if(!latest) return;
+  async function show(history,race=null){
+    if(!latest&&!race) return;
     dismiss();
     fromAchievements=history;
     open('share');
+    racing=race;
+    copy.hidden=!race;
     backButton.focus({preventScroll:true});
-    const id=++revision,result=latest;
-    status.textContent='正在繪製戰績圖…';
+    const id=++revision,result=race??latest;
+    document.getElementById('menu-title').textContent=race?'分享成績':'分享戰績';
+    status.textContent='正在繪製'+(race?'成績':'戰績')+'圖…';
     try{
       const style=getComputedStyle(document.documentElement);
       const title=style.getPropertyValue('--title').trim(),body=style.getPropertyValue('--body').trim();
       const logo=document.querySelector('.title-emblem');
       await Promise.all([logo.decode(),document.fonts.load('400 74px '+title,'怒海掠奪者0123456789'),
-        document.fonts.load('800 42px '+body,result.shipType+result.shipName)]);
+        document.fonts.load('800 42px '+body,race?result.time+result.level:result.shipType+result.shipName)]);
       await document.fonts.ready;
       if(id!==revision) return;
-      paint(canvas,result,logo,title,body);
+      (race?paintRace:paint)(canvas,result,logo,title,body);
       canvas.hidden=false;
       const image=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       if(id!==revision) return;
@@ -136,7 +169,7 @@ export function createShareCard(data,player,open,close){
       status.textContent='';
       if(navigator.share&&navigator.canShare&&typeof File==='function'){
         try{
-          file=new File([blob],C.filename,{type:blob.type});
+          file=new File([blob],race?C.raceFilename:C.filename,{type:blob.type});
           send.hidden=!navigator.canShare({files:[file]});
         }catch{send.hidden=true;}
       }
@@ -146,7 +179,7 @@ export function createShareCard(data,player,open,close){
   }
   send.onclick=async()=>{
     const id=revision;
-    try{await navigator.share({files:[file]});}
+    try{await navigator.share(racing?{files:[file],text:racing.message+' '+racing.link}:{files:[file]});}
     catch(error){
       if(id===revision&&error.name!=='AbortError') status.textContent='無法分享，請改用儲存圖片。';
     }
@@ -154,10 +187,19 @@ export function createShareCard(data,player,open,close){
   save.onclick=()=>{
     if(!blob) return;
     const link=document.createElement('a'),url=URL.createObjectURL(blob);
-    link.download=C.filename;
+    link.download=racing?C.raceFilename:C.filename;
     link.href=url;
     try{link.click();}
     finally{setTimeout(()=>URL.revokeObjectURL(url),C.revokeDelay);}
+  };
+  copy.onclick=async()=>{
+    const {link}=racing;
+    try{await navigator.clipboard.writeText(link);status.textContent='已複製挑戰連結，貼給朋友就能開始！';}
+    catch{
+      // Without clipboard access the link is shown, selected and ready to copy by hand.
+      linkBox.hidden=false;linkBox.value=link;linkBox.focus();linkBox.select();
+      status.textContent='請長按或按 Ctrl＋C 複製連結';
+    }
   };
   get('open').onclick=()=>show(false);
   reopen.onclick=()=>show(true);
@@ -165,6 +207,10 @@ export function createShareCard(data,player,open,close){
   backButton.onclick=back;
   return {
     release,back,
+    race(result,goBack){
+      const now=new Date();
+      show(false,{...result,date:[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join('/'),back:goBack});
+    },
     record(name,seconds,flawless,t){
       latest=snapshotResult(data,player,name,seconds,flawless);
       until=t+C.noticeSeconds;
