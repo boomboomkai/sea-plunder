@@ -49,6 +49,25 @@ function migrateEquipment(id,source){
   return {levels,refund};
 }
 
+import { cleanNick } from './raceOnline.js';
+import { courses } from './raceCourses.js';
+
+function cleanRace(raw){
+  const race={best:{},medals:{},nick:''};
+  const nick=typeof raw?.nick==='string'?raw.nick.trim():'';
+  if(cleanNick(nick)===nick) race.nick=nick;
+  for(const {id,gates} of courses){
+    const record=raw?.best?.[id],m=raw?.medals?.[id];
+    if(Number.isInteger(m)&&m>=0&&m<=3) race.medals[id]=m;
+    if(!record||!Number.isSafeInteger(record.ms)||record.ms<=0) continue;
+    const {ms,splits}=record;
+    if(Array.isArray(splits)&&splits.length===gates.length&&splits.at(-1)===ms&&
+      Array.from(splits).every((v,i)=>Number.isSafeInteger(v)&&v>(splits[i-1]??0)))
+      race.best[id]={ms,splits:[...splits]};
+  }
+  return race;
+}
+
 export function cleanSave(raw={}) {
   const upgrading=raw.version<6||raw.version===undefined;
   const instances=[7,8,9,SAVE.version].includes(raw.version);
@@ -130,7 +149,7 @@ export function cleanSave(raw={}) {
     upgradeHintSeen:raw.upgradeHintSeen===true||raw.tutorial>=TUTORIAL.done,
     stats:{...raw.stats,time,...Object.fromEntries(statKeys.map(key=>[key,int(raw.stats?.[key])]))},
     achievements:Object.fromEntries(ACHIEVEMENTS.filter(({id})=>raw.achievements?.[id]===true).map(({id})=>[id,true])),
-    weekly:cleanWeekly(raw.weekly),crew:cleanCrew(raw.crew),codex:cleanCodex(raw),
+    race:cleanRace(raw.race),weekly:cleanWeekly(raw.weekly),crew:cleanCrew(raw.crew),codex:cleanCodex(raw),
     daily:{
       day:days(raw.daily?.day),loginClaimed:days(raw.daily?.loginClaimed),
       streak:Math.min(DAILY.login.length,int(raw.daily?.streak)),bonus:raw.daily?.bonus===true,
@@ -141,7 +160,7 @@ export function cleanSave(raw={}) {
       }).slice(0,DAILY.count):[]
     },
     settings:{
-      ...raw.settings,
+      ...raw.settings,raceGhost:raw.settings?.raceGhost!==false,
       textScale:TEXT_SCALES.includes(raw.settings?.textScale)?raw.settings.textScale:SETTINGS.textScale,
       colorBlind:typeof raw.settings?.colorBlind==='boolean'?raw.settings.colorBlind:SETTINGS.colorBlind,
       controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,

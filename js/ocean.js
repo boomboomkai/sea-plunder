@@ -86,6 +86,7 @@ export function createOcean(scene, circles) {
   mesh.receiveShadow = true;
   scene.add(mesh);
   return {
+    mesh,
     quality(segments){
       if(mesh.geometry.parameters.widthSegments===segments) return;
       mesh.geometry.dispose();

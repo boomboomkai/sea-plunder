@@ -1,0 +1,342 @@
+import { RACE as R, SKILLS } from './config.js';
+import { courses,gateAt,crossing,hazardAt,field,distance,award } from './raceCourses.js';
+import { Ship,resolveCollisions } from './ship.js';
+import { createRaceVisual } from './raceVisual.js';
+import { cleanNick,onlineReady,submitTime,loadBoard } from './raceOnline.js';
+
+const get=id=>document.getElementById(id);
+const clock=ms=>ms==null?'尚無紀錄':Math.floor(ms/60000)+':'+((ms%60000)/1000).toFixed(3).padStart(6,'0');
+const medals=['未獲獎牌','銅牌','銀牌','金牌'];
+const ghostKey=id=>'seaPlunder.ghost.'+id;
+const turn=SKILLS.list.turn;
+function readGhost(id,best){
+  try{
+    const {ms,frames}=JSON.parse(localStorage.getItem(ghostKey(id)));
+    if(best&&ms===best.ms&&Array.isArray(frames)&&frames.length<=R.maxSamples&&Math.abs(frames.length-ms/R.sample)<=1&&
+      frames.every(row=>Array.isArray(row)&&row.length===3&&row.every(v=>Number.isFinite(v)&&Math.abs(v)<1e5))) return frames;
+  }catch{}
+  return [];
+}
+
+export function obstacles(run,p,dt,burst){
+  const {course,t,contacts}=run,circles=[];
+  for(const g of course.gates){
+    const {x,z,width}=gateAt(g,t);
+    for(const side of [-1,1]) circles.push({x:x+side*width/2,z,r:R.pole});
+  }
+  for(const base of course.hazards){
+    const h=hazardAt(base,t,contacts.get(base));
+    if(h.hidden||h.flying) continue;
+    if(h.type==='reef'){circles.push(h);continue;}
+    if(h.type==='pool'||h.type==='current'){field(p,h,dt);continue;}
+    const dx=p.x-h.x,dz=p.z-h.z,d=Math.hypot(dx,dz);
+    if(d>=p.radius+h.r) continue;
+    const mine=h.type==='mine',nx=d?dx/d:1,nz=d?dz/d:0;
+    contacts.set(base,{time:t,nx:-nx,nz:-nz});
+    run.hits++;
+    p.vx*=mine?R.mineSpeed:R.barrelSpeed;
+    p.vz*=mine?R.mineSpeed:R.barrelSpeed;
+    if(mine){p.x+=nx*R.push;p.z+=nz*R.push;burst(h,true);}
+  }
+  resolveCollisions([p],circles,null,false);
+  if(p.impact&&t>=(run.bump??0)){
+    run.bump=t+R.contactDelay;
+    run.hits++;p.vx*=R.barrelSpeed;p.vz*=R.barrelSpeed;
+  }
+}
+
+export function createRace(scene,player,data,actions){
+  let run,p,visual,page,serial=0;
+  const hud=get('race-hud'),panel=get('race-content'),button=get('race-turn');
+  const best=id=>data.race.best[id];
+  function start(id){
+    const course=courses.find(c=>c.id===id);
+    if(!course||!actions.allowed()) return false;
+    if(!p){
+      actions.enter();
+      p=new Ship(scene,{...R.start,stats:R.ship,tier:R.ship.tier,isPlayer:true,style:{plan:'sloop',paint:player.style.paint}});
+    }
+    visual?.dispose();
+    p.radius=R.ship.width/2;
+    p.sail=0;
+    p.reset(R.start.x,R.start.z,Math.PI);
+    run={course,phase:'countdown',wait:R.countdown,gate:0,t:0,ms:0,hits:0,splits:[],
+      contacts:new Map(),frames:[],outside:0,ready:0,boost:0,deltaUntil:0};
+    const ghost=data.settings.raceGhost?readGhost(id,best(id)):[];
+    visual=createRaceVisual(scene,run,p,ghost);
+    document.body.classList.add('racing');
+    hud.hidden=false;
+    page=null;serial++;
+    actions.control(p);
+    actions.close();
+    actions.focus(p);
+    return true;
+  }
+  function leave(){
+    if(!run) return;
+    serial++;page=null;
+    visual.dispose();p.dispose();
+    run=p=visual=null;
+    hud.hidden=true;
+    document.body.classList.remove('racing');
+    actions.control(player);
+    actions.exit();
+    actions.close();
+  }
+  function use(id){
+    if(id!=='turn'||!actions.active()||run?.phase!=='running'||run.ready>run.t) return false;
+    run.ready=run.t+turn.cooldown;
+    run.boost=run.t+turn.duration;
+    actions.sound('click');
+    return true;
+  }
+  function sample(a,t,dt){
+    const frames=run.frames;
+    while(frames.length<R.maxSamples&&frames.length*R.sample<=run.t*1000){
+      const f=(frames.length*R.sample/1000-t)/dt;
+      frames.push(['x','z','heading'].map(key=>Math.round((a[key]+(p[key]-a[key])*f)*1000)/1000));
+    }
+  }
+  function step(dt,input){
+    const r=run,{course:c,t}=r;
+    if(r.phase==='finished') return;
+    if(r.phase==='countdown'){
+      r.wait-=dt;
+      if(r.wait>0) return;
+      r.phase='running';dt=-r.wait;
+      if(dt<=0) return;
+    }
+    const a={x:p.x,z:p.z,heading:p.heading},on=t<r.boost;
+    p.turnFactor=on?turn.turn:1;p.boostFactor=on?turn.speed:1;p.thrustFactor=on?turn.thrust:1;
+    p.move(input,dt);
+    r.t+=dt;
+    obstacles(r,p,dt,visual.burst);
+    const f=crossing(a,p,c.gates[r.gate],t,dt);
+    const finish=f!==null&&r.gate===c.gates.length-1;
+    if(finish) r.t=t+dt*f;
+    r.ms=Math.round(r.t*1000);
+    sample(a,t,dt);
+    if(f!==null){
+      const ms=Math.round((t+dt*f)*1000),old=best(c.id);
+      if(old){r.delta=ms-old.splits[r.gate];r.deltaUntil=r.t+R.delta;}
+      r.splits.push(ms);r.gate++;
+      visual.burst(p,false);actions.sound('quest');
+      if(finish){
+        r.phase='finished';
+        r.reward=award(data,c,ms);
+        r.record=!old||ms<old.ms;
+        // Debug tools can slow time or steer, so those runs never become records or reach the board.
+        if(r.record&&actions.ranked!==false){
+          data.race.best[c.id]={ms,splits:r.splits};
+          actions.save();
+          if(r.frames.length<R.maxSamples) try{localStorage.setItem(ghostKey(c.id),JSON.stringify({ms,frames:r.frames}));}catch{}
+        }else actions.save();
+        result();
+        return;
+      }
+    }
+    const away=c.gates.every((g,i)=>distance(p,c.gates[i-1]??R.start,g)>R.warning);
+    r.outside=away?r.outside+dt:0;
+    if(r.outside>=R.rescue){
+      const g=r.gate?gateAt(c.gates[r.gate-1],r.t):R.start;
+      Object.assign(p,{x:g.x,z:g.z,vx:0,vz:0,heading:Math.PI});
+      r.outside=0;actions.focus(p);
+    }
+  }
+  function state(){
+    if(!run) return null;
+    const {phase,gate,ms,t,course,hits,splits}=run,g=course.gates[gate];
+    const next=g?gateAt(g,t):null;
+    return {phase,gate,ms,hits,splits:[...splits],x:next?.x,z:next?.z,next,ship:{x:p.x,z:p.z}};
+  }
+  function render(camera,dt){
+    const {t,ms,wait,course,gate,ready,boost,outside,delta,deltaUntil}=run;
+    p.render(t,dt,true);
+    visual.update(camera);
+    get('race-time').textContent=clock(ms);
+    get('race-count').textContent='旗門 '+gate+' / '+course.gates.length;
+    get('race-progress').style.width=100*gate/course.gates.length+'%';
+    const note=get('race-note'),late=delta>=0,showDelta=t>=1&&t<deltaUntil&&!outside;
+    const text=wait>0?String(Math.ceil(wait)):outside?'偏離賽道，'+Math.ceil(R.rescue-outside)+' 秒後送回':
+      t<1?'出發！':showDelta?(late?'慢 ':'快 ')+Math.abs(delta/1000).toFixed(2)+' 秒':'';
+    if(note.textContent!==text) note.textContent=text;
+    note.className=wait>0||t<1?'race-big':showDelta?(late?'race-late':'race-early'):'';
+    const left=Math.max(0,ready-t),count=left?String(Math.ceil(left)):'';
+    button.style.setProperty('--cooldown',Math.round(360*left/turn.cooldown)+'deg');
+    const number=button.querySelector('em');
+    if(number.textContent!==count) number.textContent=count;
+    button.toggleAttribute('data-active',t<boost);
+    button.setAttribute('aria-disabled',String(wait>0||left>0));
+  }
+
+  function add(parent,tag,text,click){
+    const el=document.createElement(tag);
+    el.textContent=text;
+    if(click){el.type='button';el.className='primary-button';el.onclick=click;}
+    parent.append(el);
+    return el;
+  }
+  function show(name,title){
+    serial++;page=name;
+    panel.replaceChildren();
+    actions.open();
+    get('menu-title').textContent=title;
+    panel.scrollTop=0;
+    get('close-menu').focus({preventScroll:true});
+  }
+  function box(parent,name,tag='div'){
+    const el=document.createElement(tag);
+    el.className=name;
+    parent.append(el);
+    return el;
+  }
+  const stage=level=>['','bronze','silver','gold'][level]??'';
+  function medalIcon(parent,level){
+    const el=box(parent,'race-medal '+stage(level),'i');
+    el.textContent=level?String(4-level):'–';
+    el.title=medals[level];
+    return el;
+  }
+  // The course drawn as a small chart, sailing from left to right.
+  function chart(parent,c){
+    const n=c.path.length,px=i=>8+(i+1)*104/n,py=v=>25-v*.22;
+    const points=[[8,25],...c.path.map((v,i)=>[px(i),py(v)])];
+    const line=points.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L');
+    const marks=c.path.map((v,i)=>i===n-1?'':`<circle cx="${px(i).toFixed(1)}" cy="${py(v).toFixed(1)}" r="1.7" fill="#e2432f" stroke="#fff3cf" stroke-width=".7"/>`).join('');
+    const [x,y]=points[n];
+    box(parent,'race-chart').innerHTML=`<svg viewBox="0 0 120 50" aria-hidden="true"><path d="M${line}" fill="none" stroke="#0b566f" stroke-width="3.4" stroke-linejoin="round" opacity=".45"/><path d="M${line}" fill="none" stroke="#fff3cf" stroke-width="1.3" stroke-dasharray="2.6 2" stroke-linejoin="round"/>${marks}<circle cx="8" cy="25" r="2.6" fill="#5fd38a" stroke="#fff" stroke-width=".9"/><path d="M${x.toFixed(1)} ${y.toFixed(1)}v-10h7l-2 2.5 2 2.5h-7" fill="#f2c14e" stroke="#4a2c17" stroke-width=".9" stroke-linejoin="round"/></svg>`;
+  }
+  function menu(){
+    show('courses','賽道模式');
+    const list=box(panel,'race-cards');
+    for(const [i,c] of courses.entries()){
+      const row=box(list,'race-card','article'),medal=data.race.medals[c.id]??0;
+      chart(row,c);
+      medalIcon(row,medal);
+      add(row,'h3',c.name);
+      add(row,'small',c.level+'・'+c.gates.length+' 道旗門');
+      add(row,'small','礁岩、漂流桶'+(i?'、水雷、洋流':'')+(i===2?'、漩渦、移動旗門':'')).className='race-danger';
+      const goals=box(row,'race-goals');
+      for(const level of [3,2,1]){
+        const goal=add(goals,'span',clock(c.times[level-1]).slice(0,-2));
+        goal.prepend(medalIcon(goal,level));
+      }
+      add(row,'strong','最佳 '+clock(best(c.id)?.ms));
+      const buttons=box(row,'race-buttons');
+      add(buttons,'button','開始',()=>start(c.id));
+      add(buttons,'button','排行榜',()=>board(c));
+    }
+    const label=add(panel,'label',' 顯示幽靈船（重播自己的最佳紀錄）');
+    label.className='race-ghost';
+    const check=document.createElement('input');
+    label.prepend(check);
+    check.type='checkbox';check.checked=data.settings.raceGhost;
+    check.onchange=()=>{data.settings.raceGhost=check.checked;actions.save();};
+  }
+  // A missing receipt means the local best still needs uploading, including after reload.
+  const uploads=new Map();
+  function upload(id){
+    const nick=data.race.nick,ms=best(id)?.ms,key='seaPlunder.sent.'+id,receipt=JSON.stringify([ms,nick]);
+    if(actions.ranked===false||!ms||!nick||!onlineReady()) return Promise.resolve();
+    try{if(localStorage.getItem(key)===receipt) return Promise.resolve();}catch{}
+    if(uploads.has(id)) return uploads.get(id).then(()=>upload(id));
+    const task=submitTime(id,ms,nick).then(value=>{
+      try{localStorage.setItem(key,receipt);}catch{}
+      return value;
+    }).finally(()=>uploads.delete(id));
+    uploads.set(id,task);
+    return task;
+  }
+  function nickname(c,refresh){
+    const form=box(panel,'race-nick');
+    const label=add(form,'label','排行榜暱稱（最多 12 個字，請勿使用真名）');
+    const input=add(label,'input','');
+    input.placeholder='輸入暱稱';
+    input.value=data.race.nick;input.autocomplete='off';
+    const error=add(form,'span','');
+    add(form,'button','儲存暱稱',()=>{
+      const nick=cleanNick(input.value);
+      if(!nick||nick!==input.value.trim()){error.textContent='請輸入有效暱稱';input.focus();return;}
+      data.race.nick=nick;actions.save();refresh(c);
+    });
+  }
+  async function standings(c,resultOnly){
+    const token=serial,id=c.id;
+    if(!onlineReady()){
+      add(panel,'p','線上排行榜尚未開放');
+      if(!resultOnly) add(panel,'p','個人最佳 '+clock(best(id)?.ms));
+      return;
+    }
+    if(!resultOnly||!data.race.nick) nickname(c,resultOnly?result:board);
+    const status=add(panel,'p','載入中…');
+    status.role='status';status.className='race-status';
+    const retry=()=>add(panel,'button','重試',()=>resultOnly?result():board(c));
+    let pending=!!best(id)&&!data.race.nick;
+    for(const other of courses) if(other!==c) upload(other.id).catch(()=>{});
+    try{await upload(id);}catch{pending=true;}
+    if(token!==serial) return;
+    const note=pending?'個人最佳 '+clock(best(id)?.ms)+' 待上傳 ・ ':'';
+    try{
+      const {top,mine,uid}=await loadBoard(id);
+      if(token!==serial) return;
+      status.textContent=note+(mine?'個人排名 第 '+mine.rank+' 名 ・ '+clock(mine.ms):top.length?'尚未上榜':'尚無排名');
+      if(!top.length||pending) retry();
+      if(!resultOnly&&top.length){
+        const table=box(panel,'race-table','ol');
+        for(const [i,row] of top.slice(0,50).entries()){
+          const line=box(table,'race-row'+(row.uid===uid?' race-mine':''),'li');
+          if(i<3) medalIcon(line,3-i);
+          else add(line,'b',String(i+1));
+          add(line,'span',row.nick);
+          add(line,'strong',clock(row.ms));
+        }
+      }
+    }catch{
+      if(token!==serial) return;
+      status.textContent=note+'目前離線或排行榜無法使用';retry();
+    }
+  }
+  function board(c){
+    show('board','排行榜');
+    const tabs=box(panel,'race-tabs');
+    for(const item of courses) add(tabs,'button',item.name,()=>board(item)).setAttribute('aria-pressed',String(item===c));
+    standings(c,false);
+  }
+  function result(){
+    const {course:c,reward,ms}=run;
+    show('result',c.name+' ・ 完賽');
+    const sheet=box(panel,'race-result'),left=box(sheet,'race-score'),right=box(sheet,'race-next');
+    medalIcon(left,reward.medal);
+    add(left,'strong',clock(ms));
+    add(left,'span',run.record?'新紀錄！':'個人最佳 '+clock(best(c.id)?.ms)).className=run.record?'race-record':'';
+    const goal=c.times[reward.medal];
+    add(left,'small',goal?'離'+medals[reward.medal+1]+'還差 '+((ms-goal)/1000).toFixed(2)+' 秒':'已拿下最高的金牌！');
+    if(reward.gold) add(left,'small','獲得 '+reward.gold.toLocaleString('zh-TW')+' 金幣、'+reward.gems+' 寶石');
+    add(right,'button','再跑一次',()=>start(c.id));
+    add(right,'button','排行榜',()=>board(c));
+    add(right,'button','返回港灣',leave);
+    standings(c,true);
+  }
+  function pause(){
+    show('pause','賽道暫停');
+    const right=box(panel,'race-next');
+    add(right,'button','繼續比賽',back);
+    add(right,'button','重跑',restart);
+    add(right,'button','離開賽道',leave).className='primary-button danger-button';
+  }
+  function back(){
+    if(page==='board') return run?result():menu();
+    if(page==='result') return leave();
+    page=null;serial++;actions.close();
+    get(run?'race-pause':'race-open').focus({preventScroll:true});
+  }
+  function restart(){if(run) start(run.course.id);}
+  get('race-open').onclick=menu;
+  get('race-restart').onclick=restart;
+  get('race-leave').onclick=leave;
+  get('race-pause').onclick=pause;
+  // Mobile browsers do not send click while another finger holds the wheel.
+  button.addEventListener('pointerdown',event=>{event.preventDefault();if(event.pointerType!=='mouse'||event.button===0) use('turn');});
+  button.addEventListener('click',event=>{if(event.detail===0) use('turn');});
+  return {start,step,render,state,leave,use,restart,back,pause,get ship(){return p;},get time(){return run?.t;}};
+}

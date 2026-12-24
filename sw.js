@@ -1,4 +1,4 @@
-const CACHE = 'sea-plunder-v27';
+const CACHE = 'sea-plunder-v28';
 // Audio is large and rarely changes, so it outlives shell releases. Rename an audio file
 // (or bump this name) when its content changes.
 const MEDIA_CACHE = 'sea-plunder-media-v1';
@@ -67,6 +67,12 @@ const SHELL = [
   'js/economy.js',
   'js/endless.js',
   'js/weekly.js',
+  'js/raceCourses.js',
+  'js/race.js',
+  'js/raceVisual.js',
+  'js/raceOnline.js',
+  'js/raceOnlineConfig.js',
+  'debug/racebot.js',
   'js/enemies.js',
   'js/events.js',
   'js/exploration.js',
@@ -229,7 +235,7 @@ self.addEventListener('fetch', event => {
   const path = url.pathname.slice(SCOPE.pathname.length);
   if (path === '' || path === 'index.html') event.respondWith(cacheFirst(request, CACHE, INDEX));
   else if (isMedia(path)) event.respondWith(cacheFirst(request, MEDIA_CACHE));
-  else if (path === 'manifest.webmanifest' || /^(js|assets|css|fonts|vendor)\//.test(path)) {
+  else if (path === 'manifest.webmanifest' || path === 'debug/racebot.js' || /^(js|assets|css|fonts|vendor)\//.test(path)) {
     event.respondWith(cacheFirst(request, CACHE));
   }
 });

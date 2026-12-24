@@ -449,3 +449,19 @@ export const SKILL_FX = {
   puffs:160, stars:48, rings:5, puffOpacity:.86, foamStep:.05, smokeStep:.045, emberStep:.07, turnArc:1.1, pulse:.8,
   foam:0xf4ffff, spray:0x9fe9f5, gold:0xffdf6b, ember:0xff8a2e, smoke:0xf1f4f4, smokeDark:0xb9c3c8
 };
+
+export const RACE={
+  ship:{tier:0,length:SHIP.tiers[0][0],width:SHIP.tiers[0][1],speed:11,turn:2,hp:100,guns:1},
+  start:{x:2000,z:0}, view:{height:38,ahead:8}, chevrons:7, chevronSpeed:.9, countdown:3, warning:60, rescue:3, delta:2, sample:100, maxSamples:18000,
+  contactDelay:.6, pole:.48, slide:2.5, slideRate:.72, drift:2, driftRate:.8, barrelSpeed:.75, mineSpeed:.4,
+  mineReset:6, barrelReset:4, push:4, current:5, pull:3, spin:4, burst:.65,
+  rewards:[[500,1],[1000,2],[2000,3]],
+  courses:[
+    {id:'shallows-1',name:'翡翠淺海',level:'初級',width:13,scale:1,step:75,
+      path:[0,32,62,19,-18,-45,-6,26],times:[76000,65600,59000]},
+    {id:'strait-1',name:'骷髏海峽',level:'中級',width:11,scale:1.5,step:70,
+      path:[0,-42,-12,40,66,22,-26,-60,-8,24,-22,26],times:[111300,96200,86400]},
+    {id:'storm-1',name:'風暴外海',level:'高級',width:10,scale:2,step:65,
+      path:[0,52,12,-48,-16,44,6,-52,-8,46,80,22,-28,12,74,26],times:[152800,132000,118600]}
+  ]
+};

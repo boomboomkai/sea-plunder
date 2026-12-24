@@ -224,7 +224,7 @@ function contact(a,b,radius,dynamic) {
   a.impact=Math.max(a.impact,impact);
 }
 
-export function resolveCollisions(ships,circles,ramTarget) {
+export function resolveCollisions(ships,circles,ramTarget,limitWorld=true) {
   for(const ship of ships) ship.impact=0;
   for(let pass=0;pass<S.collisionPasses;pass++){
     for(let i=0;i<ships.length;i++){
@@ -249,7 +249,7 @@ export function resolveCollisions(ships,circles,ramTarget) {
         contact(ship,other,escort?fleetClearance(ship,other):ship.radius+other.radius,true);
       }
       const d=Math.hypot(ship.x,ship.z), boundary=WORLD.edge-ship.radius;
-      if(d>boundary){
+      if(limitWorld&&d>boundary){
         const nx=ship.x/d,nz=ship.z/d, outward=Math.max(0,ship.vx*nx+ship.vz*nz);
         ship.x=nx*boundary;
         ship.z=nz*boundary;

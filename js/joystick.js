@@ -17,6 +17,7 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
   let wheelPointer=null, lastAngle=null, wheelAngle=0;
   let pointer=null, ox=0, oy=0, dx=0, dy=0, enabled=true, rudder=0, creaking=false;
   let lastSail=SAIL.initial;
+  const previousSails=new WeakMap();
   stick.style.width=stick.style.height=`${UI.stick*2}px`;
 
   function updateSails(){
@@ -146,6 +147,12 @@ export function createJoystick(canvas,stick,player,settings,onSail,sound,onSteer
   window.addEventListener('keyup',event=>keys.delete(event.code));
   window.addEventListener('blur',reset);
   return {
+    control(ship){
+      previousSails.set(player,lastSail);
+      player=ship;
+      lastSail=previousSails.get(ship)??ship.sail;
+      updateSails();
+    },
     updateSails,
     isSteering:()=>keys.size>0||Math.hypot(dx,dy)>UI.deadzone,
     setEnabled(value){

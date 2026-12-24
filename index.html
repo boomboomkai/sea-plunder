@@ -21,7 +21,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/hud.css?v=27">
+  <link rel="stylesheet" href="./css/hud.css?v=28">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_normal.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_blue_pressed.webp">
   <link rel="preload" as="image" href="./assets/ui/btn_green_normal.webp">
@@ -75,6 +75,13 @@
   <div id="labels" aria-hidden="true"></div>
   <div id="hurt" aria-hidden="true"></div>
   <div id="game-hud" hidden>
+    <div id="race-hud" hidden>
+      <div class="race-bar"><strong id="race-time"></strong><span id="race-count"></span><i><u id="race-progress"></u></i></div>
+      <div class="race-tools"><button class="primary-button" type="button" id="race-leave">離開</button><button class="primary-button" type="button" id="race-restart">重跑</button></div>
+      <button class="pause" type="button" id="race-pause" aria-label="暫停"></button>
+      <output id="race-note" role="status"></output><span id="race-arrow" hidden>➤</span>
+      <div id="race-skill"><button type="button" id="race-turn" data-skill="turn" aria-keyshortcuts="Q" aria-label="急轉舵"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M26 25C27 13 20 8 11 9" fill="none" stroke="#0d3b52" stroke-width="7.4" stroke-linecap="round"/><path d="M26 25C27 13 20 8 11 9" fill="none" stroke="#7fe3ff" stroke-width="4.6" stroke-linecap="round"/><path d="M14 2 3 10l12 7Z" fill="#7fe3ff" stroke="#0d3b52" stroke-width="1.4" stroke-linejoin="round"/></svg><i aria-hidden="true"></i><em aria-hidden="true"></em><b aria-hidden="true">急轉舵</b></button></div>
+    </div>
     <header class="hud">
       <output id="fps" hidden></output>
       <div class="wallet">
@@ -200,6 +207,7 @@
       <aside id="endless-card" class="port-card" hidden>
         <div><strong id="endless-title">每週挑戰</strong><small id="endless-status"></small><small id="weekly-info"></small></div>
         <div class="sea-actions">
+          <button id="race-open" class="primary-button" type="button" hidden>賽道</button>
           <button id="weekly-action" class="primary-button" type="button">每週挑戰</button>
           <button id="endless-action" class="primary-button" type="button">無盡海域</button>
         </div>
@@ -268,6 +276,7 @@
       </div>
       <div id="quest-log-content" class="menu-content" tabindex="0" aria-labelledby="menu-title" hidden></div>
       <div id="crew-content" class="menu-content" hidden></div>
+      <div id="race-content" class="menu-content" hidden></div>
       <div id="codex-content" class="menu-content" hidden></div>
       <div id="pause-content" class="menu-content" hidden>
         <button id="resume" class="primary-button" type="button">繼續航行</button>

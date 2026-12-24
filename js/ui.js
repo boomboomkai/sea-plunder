@@ -32,7 +32,7 @@ const money=value=>{
 const priceText=value=>value<UI.fullPriceLimit?coins.format(value):money(value);
 
 const titles={chart:'航海圖','quest-log':'任務',pause:'航行暫停',achievements:'成就',upgrade:'造船廠',help:'操作說明',restart:'重新開始',backup:'備份存檔',install:'全螢幕遊玩',victory:'傳說海盜王'};
-Object.assign(titles,{share:'分享戰績',crew:'船員',codex:'圖鑑'});
+Object.assign(titles,{race:'賽道模式',share:'分享戰績',crew:'船員',codex:'圖鑑'});
 const subPages=['help','restart','achievements','install','backup','share'];
 const zoneNames=['港灣','翡翠淺海','骷髏海峽','王冠深海'];
 const upgradeIcons=['hull','cannon','crate','sail'];
@@ -174,7 +174,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   let shownSalvage;
   for(const button of tacticButtons) button.addEventListener('click',()=>fleetOrder(button.dataset.tactic));
   window.addEventListener('keydown',event=>{
-    if(!dailyPanel.hidden||event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
+    if(actions.racing()||!dailyPanel.hidden||event.code!=='KeyF'||event.repeat||event.ctrlKey||event.metaKey||event.altKey||
       event.target?.matches?.('input,select,textarea,[contenteditable]')) return;
     fleetOrder(FLEET_TACTICS[(FLEET_TACTICS.indexOf(data.fleetTactic)+1)%FLEET_TACTICS.length]);
   });
@@ -464,6 +464,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
   get('gate-unlock').addEventListener('click',()=>gates.unlock());
   for(const id of ['resume','close-menu','victory-continue']) get(id).addEventListener('click',()=>{
+    if(mode==='race') return actions.raceBack();
     if(mode==='victory'){data.victorySeen=true;actions.save();}
     if(subPages.includes(mode)) back();
     else close();
@@ -664,6 +665,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     get(`${key}-volume`).addEventListener('input',event=>soundSettings(key,Number(event.target.value)));
   }
   function escape(){
+    if(mode==='race') return actions.raceBack();
+    if(actions.racing()) return actions.racePause();
     if(mode==='victory'||mode==='title') return;
     if(mode==='play'&&!dailyPanel.hidden) showDaily(false);
     else if(mode==='play') open('pause');
@@ -673,7 +676,12 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   window.addEventListener('keydown',event=>{
     if(event.repeat) return;
     if(event.code==='Escape') escape();
-    if(dailyPanel.hidden&&event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
+    if(mode==='race'&&actions.racing()&&event.code==='KeyR'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&
+      !event.target.matches?.('input,select,textarea,[contenteditable]')){
+      event.preventDefault();
+      actions.raceRestart();
+    }
+    if(!actions.racing()&&mode!=='race'&&dailyPanel.hidden&&event.code==='KeyM'&&!event.altKey&&!event.ctrlKey&&!event.metaKey) toggleChart();
   });
   document.addEventListener('click',event=>{if(event.target.closest?.('button')) actions.click();});
   const pilotBadge=get('pilot-badge'),pilotStatus=pilotBadge.firstElementChild;
@@ -682,13 +690,15 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   get('pilot-cancel').addEventListener('click',actions.stopAutopilot);
   resumeButton.addEventListener('click',actions.resumeTarget);
   window.addEventListener('keydown',event=>{
-    if(mode!=='play'||!dailyPanel.hidden||event.code!=='KeyR'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+    if(event.defaultPrevented||mode!=='play'||!dailyPanel.hidden||event.code!=='KeyR'||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
       event.target.matches?.('input,select,textarea,[contenteditable]')) return;
     event.preventDefault();
-    actions.returnToPort();
+    if(actions.racing()) actions.raceRestart();
+    else actions.returnToPort();
   });
 
   return {
+    openRace:()=>open('race'),closeRace:close,
     updateReady(apply){applyUpdate=apply;updateNotice.hidden=false;},
     skipTitle,victory,reward,toast,notifyGuide,
     recordResult:share.record,
@@ -753,7 +763,11 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       retention.rollDay();
       refreshDaily();
       const run=endless.state(t);
-      const hidden=!run&&!endless.available;
+      const available=actions.raceAvailable();
+      get('race-open').hidden=!available;
+      const raceOnly=available&&!endless.available;
+      endlessCard.classList.toggle('race-only',raceOnly);
+      const hidden=!run&&!endless.available&&!available;
       if(endlessCard.hidden!==hidden) endlessCard.hidden=hidden;
       if(!hidden){
         const clock=run?0:Math.floor(Date.now()/1000);
@@ -762,8 +776,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
           lastRun=run;lastClock=clock;lastWave=run?.wave;lastRest=run?.rest;
           lastCount=run?.remaining;lastSeconds=run?.seconds;
           const current=run?null:challenge();
-          const title=run?(run.rule??'無盡海域'):current.rule.name;
-          const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
+          const title=raceOnly?'賽道模式':run?(run.rule??'無盡海域'):current.rule.name;
+          const status=raceOnly?'穿過紅旗門，挑戰最快時間':run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
             `第 ${run.wave} 波・剩 ${run.remaining} 個敵人`):current.rule.description;
           const info=run?(run.seconds===undefined?'':`倒數 ${run.seconds} 秒`):
             `${claimed(data.weekly,current.week)?'首通已領獎':'首通未領獎'}・${current.days} 天後換週`;

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { createErrorLog } from './errorLog.js';
-import { SKILLS, VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
+import { RACE, SKILLS, VIEW, WATER, WORLD, UI, ENEMIES, PORT, QUALITY, FLOW, SAVE, BOARD, FEEL, WEATHER, TUTORIAL, QUESTS, BOUNTY, EVENTS, SAIL, HAPTICS, FLEET, FLEET_ORDERS, AUTOPILOT, REPAIR, unlockedZoneIndex } from './config.js';
 import { createOcean } from './ocean.js';
 import { createWorld,createWeather,collisionCircles } from './world.js';
 import { Ship,resolveCollisions } from './ship.js';
+import { createRace } from './race.js';
 import { createJoystick } from './joystick.js';
 import { createEnemies } from './enemies.js';
 import { createMonsters } from './monsters.js';
@@ -42,7 +43,7 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v27',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v28',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });
@@ -245,7 +246,7 @@ const skills=createSkills(data,player,{
   unlocked(id){ui.toast('新技能開放：'+SKILLS.list[id].name,now);}
 });
 const skillReady=()=>active&&!document.hidden&&ui.mode==='play'&&dailyPanel.hidden&&!isAutopilot()&&!inHarbor(player)&&!player.critical;
-const useSkill=id=>skillReady()&&skills.use(id,now);
+const useSkill=id=>race.ship?race.use(id):skillReady()&&skills.use(id,now);
 const skillButtons=createSkillButtons(get('skills'),data,skills,{use:useSkill,usable:skillReady,visible:()=>!inHarbor(player)});
 const economy=createEconomy(scene,overlay,player,data,world.floats,vfx,{
   ...fx,
@@ -455,8 +456,33 @@ function restart(){
     else get('restart-content').querySelector('p').textContent='無法清除航行紀錄。請確認瀏覽器允許本機儲存。';
   }
 }
+const hiddenAtRace=new Map(),raceFocus=new THREE.Vector2();
+const race=createRace(scene,player,data,{
+  allowed:()=>!endless.active&&(debug||data.tutorial>=TUTORIAL.done),
+  active:()=>active&&!document.hidden,ranked:!debug,save,sound:id=>audio.play(id),
+  open:()=>ui.openRace(),close:()=>ui.closeRace(),
+  focus:ship=>focus.set(ship.x,ship.z),
+  control:ship=>{debugSteering=null;joystick.control(ship);joystick.setEnabled(active&&!document.hidden);},
+  enter(){
+    pilot.reset();
+    for(const child of scene.children){
+      if(child===ocean.mesh||child===sun.target||child.isLight) continue;
+      hiddenAtRace.set(child,child.visible);
+      child.visible=false;
+    }
+  },
+  exit(){
+    for(const [child,visible] of hiddenAtRace) child.visible=visible;
+    hiddenAtRace.clear();
+    teleport(...WORLD.start);
+    skillButtons.refresh();
+    lastFrame=undefined;
+  }
+});
 const ui=createUI(data,player,quests,gates,{
   errorLog,
+  racing:()=>!!race.ship,raceBack:race.back,racePause:race.pause,raceRestart:race.restart,
+  raceAvailable:()=>!endless.active&&data.tutorial>=TUTORIAL.done&&inHarbor(player)&&player.deadAt===null,
   enabled(value){active=value;joystick.setEnabled(value&&!document.hidden);if(!value) navigation.hide();},
   start(){
     started=true;
@@ -615,6 +641,7 @@ function positionCamera(dt,real){
   sun.position.fromArray(VIEW.sun).add(sun.target.position);
 }
 function simulate(dt){
+  if(race.ship) return race.step(dt,debugSteering??joystick.read(dt));
   now+=dt;
   data.stats.time+=dt;
   spawnBoss();
@@ -705,6 +732,27 @@ function frame(stamp){
   if(!dailyPanel.hidden) ui.updateDaily();
   if(!active&&ui.mode!=='title') return;
   let dt=0;
+  if(race.ship){
+    let remaining=real*timeScale;
+    for(let i=0;remaining>0&&i<FLOW.steps&&active;i++){
+      const step=Math.min(remaining,VIEW.maxDelta);
+      simulate(step);dt+=step;remaining-=step;
+    }
+    const ship=race.ship;
+    focus.lerp(raceFocus.set(ship.x,ship.z),1-Math.exp(-dt*VIEW.follow));
+    // Courses always run north, so look a little ahead of the ship.
+    const {height,ahead}=RACE.view;
+    camera.position.set(focus.x,height,focus.y-ahead+height);
+    camera.lookAt(focus.x,0,focus.y-ahead);
+    camera.updateMatrixWorld();
+    sun.target.position.set(focus.x,0,focus.y);
+    sun.position.fromArray(VIEW.sun).add(sun.target.position);
+    ocean.update(ship.x,ship.z,race.time,null,weather);
+    race.render(camera,dt);
+    renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene,camera);
+    return;
+  }
   if(!feel()) zoomLeft=boardingSlow=sinkLeft=stopUntil=hurtLeft=0;
   const frozen=Math.min(real,Math.max(0,Math.min(stamp/1000,stopUntil)-previousStamp/1000));
   const runningTime=real-frozen;
@@ -784,6 +832,7 @@ function teleport(x,z){
 
 if(debug){
   window.__game={
+    startRace:race.start,raceState:race.state,leaveRace:race.leave,
     scene,
     weather:(seconds,name)=>weather.debugSet(seconds,name),
     state(){
@@ -872,6 +921,7 @@ if(debug){
     buyShip:type=>!!economy.buyShip(type),switchShip:economy.switchShip,isAutopilot,assignEscort:fleet.assign,upgradeFleet:fleet.upgrade,
     steer(heading,throttle=1){
       if(heading==null){debugSteering=null;joystick.setEnabled(active&&!document.hidden);return;}
+      if(race.ship){debugSteering={heading,throttle};return;}
       const sail=SAIL.speeds.findIndex(speed=>throttle>=speed);
       if(sail!==player.sail){player.setSail(sail);joystick.updateSails();}
       pilot.stop();
