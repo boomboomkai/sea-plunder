@@ -160,7 +160,7 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   newAdventure.hidden=!hadSave;
   const shipyard=createShipyard(data,actions.shipyard,actions.fleet,refreshUpgrade);
   const logbook=createLogbook(data,actions.logbook);
-  const crewButton=get('crew-open'),codexDot=get('codex-dot');
+  const raceButton=get('race-open'),crewButton=get('crew-open'),codexDot=get('codex-dot');
   const orders=get('fleet-orders');
   const salvageButton=get('fleet-salvage');
   const tacticButtons=orders.querySelectorAll('[data-tactic]');
@@ -772,11 +772,9 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
       retention.rollDay();
       refreshDaily();
       const run=endless.state(t);
-      const available=actions.raceAvailable();
-      get('race-open').hidden=!available;
-      const raceOnly=available&&!endless.available;
-      endlessCard.classList.toggle('race-only',raceOnly);
-      const hidden=!run&&!endless.available&&!available;
+      const raceLocked=String(!actions.raceAvailable());
+      if(raceButton.getAttribute('aria-disabled')!==raceLocked) raceButton.setAttribute('aria-disabled',raceLocked);
+      const hidden=!run&&!endless.available;
       if(endlessCard.hidden!==hidden) endlessCard.hidden=hidden;
       if(!hidden){
         const clock=run?0:Math.floor(Date.now()/1000);
@@ -785,8 +783,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
           lastRun=run;lastClock=clock;lastWave=run?.wave;lastRest=run?.rest;
           lastCount=run?.remaining;lastSeconds=run?.seconds;
           const current=run?null:challenge();
-          const title=raceOnly?'賽道模式':run?(run.rule??'無盡海域'):current.rule.name;
-          const status=raceOnly?'穿過紅旗門，挑戰最快時間':run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
+          const title=run?(run.rule??'無盡海域'):current.rule.name;
+          const status=run?(run.rest?`第 ${run.wave} 波將於 ${run.rest} 秒後開始`:
             `第 ${run.wave} 波・剩 ${run.remaining} 個敵人`):current.rule.description;
           const info=run?(run.seconds===undefined?'':`倒數 ${run.seconds} 秒`):
             `${claimed(data.weekly,current.week)?'首通已領獎':'首通未領獎'}・${current.days} 天後換週`;

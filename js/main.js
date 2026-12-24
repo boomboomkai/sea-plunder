@@ -43,7 +43,7 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v29',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v30',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });
@@ -456,9 +456,11 @@ function restart(){
     else get('restart-content').querySelector('p').textContent='無法清除航行紀錄。請確認瀏覽器允許本機儲存。';
   }
 }
+// Leaving a race puts the ship back in the harbor, so it may only be entered from there.
+const raceAvailable=()=>!endless.active&&inHarbor(player)&&player.deadAt===null;
 const hiddenAtRace=new Map(),raceFocus=new THREE.Vector2();
 const race=createRace(scene,player,data,{
-  allowed:()=>!endless.active,
+  allowed:()=>!endless.active,available:raceAvailable,locked:()=>ui.toast('回到港灣才能參加賽道',now),
   active:()=>active&&!document.hidden,ranked:!debug,save,sound:id=>audio.play(id),
   open:()=>ui.openRace(),close:()=>ui.closeRace(),
   focus:ship=>focus.set(ship.x,ship.z),
@@ -483,7 +485,7 @@ const race=createRace(scene,player,data,{
 const ui=createUI(data,player,quests,gates,{
   errorLog,
   racing:()=>!!race.ship,raceBack:race.back,racePause:race.pause,raceRestart:race.restart,
-  raceAvailable:()=>!endless.active&&data.tutorial>=TUTORIAL.done&&inHarbor(player)&&player.deadAt===null,
+  raceAvailable,
   enabled(value){active=value;joystick.setEnabled(value&&!document.hidden);if(!value) navigation.hide();},
   start(){
     started=true;

@@ -328,10 +328,11 @@ export function createRace(scene,player,data,actions){
     if(page==='board') return run?result():menu();
     if(page==='result') return leave();
     page=null;serial++;actions.close();
-    get(run?'race-pause':'race-open').focus({preventScroll:true});
+    get(run?'race-pause':'drawer-tab').focus({preventScroll:true});
   }
   function restart(){if(run) start(run.course.id);}
-  get('race-open').onclick=get('title-race').onclick=menu;
+  get('title-race').onclick=menu;
+  get('race-open').onclick=()=>actions.available()?menu():actions.locked();
   get('race-restart').onclick=restart;
   get('race-leave').onclick=leave;
   get('race-pause').onclick=pause;

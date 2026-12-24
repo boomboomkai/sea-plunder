@@ -1926,12 +1926,8 @@ body:has(#studio-splash) { background: #0e0b10; }
 .codex-page h3 { margin: 0; font: 400 calc(18px * var(--ui-scale) * min(var(--text-scale), 2))/1.2 var(--title); }
 
 /* 賽道 */
-#context-hud > #endless-card:has(#race-open:not([hidden])) .sea-actions { grid-template-columns: auto 1fr 1fr; gap: 3px; }
-#context-hud > #endless-card #race-open { min-width: 0; padding-inline: 7px; }
-#context-hud > #endless-card.race-only :is(#weekly-info,#weekly-action,#endless-action) { display: none; }
-#context-hud > #endless-card.race-only .sea-actions { grid-area: 1 / 2 / span 2 / auto; grid-template-columns: 1fr; }
-#context-hud > #endless-card.race-only #endless-status { grid-area: 2 / 1; }
-#context-hud > #endless-card.race-only #race-open { min-width: calc(78px * var(--ui-scale)); }
+#race-open { grid-column: 1 / -1; }
+#race-open[aria-disabled=true] { filter: grayscale(.7) brightness(.72); }
 #race-content { font: 700 calc(14px * var(--ui-scale) * min(var(--text-scale), 2))/1.45 var(--body); overflow-wrap: anywhere; }
 #race-content :is(h3, p) { margin: 0; }
 #race-content small { font-size: .88em; }
