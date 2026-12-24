@@ -580,6 +580,9 @@ button:disabled { filter: grayscale(1); opacity: .68; cursor: default; }
   -webkit-text-stroke: clamp(4px, calc(0.0068 * var(--layout-width)), 10px) var(--ink);
 }
 .title-content button { min-width: calc(188px * var(--ui-scale)); min-height: calc(52px * var(--ui-scale)); font-size: calc(20px * var(--ui-scale) * min(var(--text-scale), var(--text-cap, 2))); }
+.title-primary { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(12px * var(--ui-scale)); }
+#title-race { display: inline-flex; align-items: center; justify-content: center; gap: .35em; }
+#title-race .icon { width: 1.15em; height: 1.15em; }
 .title-actions { display: grid; justify-items: center; gap: calc(13px * var(--ui-scale)); }
 #new-adventure { min-width: calc(145px * var(--ui-scale)); min-height: calc(48px * var(--ui-scale)); font-size: calc(14px * var(--ui-scale) * min(var(--text-scale), var(--text-cap, 2))); }
 .title-content small { color: var(--white); font-size: calc(13px * var(--ui-scale) * min(var(--text-scale), var(--text-cap, 2))); font-weight: 800; letter-spacing: .1em; text-shadow: 0 2px 4px #132032; }

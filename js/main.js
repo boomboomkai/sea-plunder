@@ -43,7 +43,7 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v28',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v29',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });
@@ -458,12 +458,13 @@ function restart(){
 }
 const hiddenAtRace=new Map(),raceFocus=new THREE.Vector2();
 const race=createRace(scene,player,data,{
-  allowed:()=>!endless.active&&(debug||data.tutorial>=TUTORIAL.done),
+  allowed:()=>!endless.active,
   active:()=>active&&!document.hidden,ranked:!debug,save,sound:id=>audio.play(id),
   open:()=>ui.openRace(),close:()=>ui.closeRace(),
   focus:ship=>focus.set(ship.x,ship.z),
   control:ship=>{debugSteering=null;joystick.control(ship);joystick.setEnabled(active&&!document.hidden);},
   enter(){
+    ui.startFromTitle();
     pilot.reset();
     for(const child of scene.children){
       if(child===ocean.mesh||child===sun.target||child.isLight) continue;

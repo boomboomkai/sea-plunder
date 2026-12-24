@@ -352,6 +352,14 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
     actions.enabled(false);
     if(['chart','quest-log','crew','codex'].includes(next)) get('close-menu').focus({preventScroll:true});
   }
+  // The race menu can sit on top of the title screen; closing it goes back there.
+  function closeRace(){
+    if(mode!=='race'||title.hidden) return close();
+    mode='title';
+    menu.close();
+    content.inert=false;
+    get('title-race').focus({preventScroll:true});
+  }
   function close(){
     if(mode==='title'||mode==='play') return;
     if(mode==='share') share.release();
@@ -698,7 +706,8 @@ export function createUI(data,player,quests,gates,actions,hadSave) {
   });
 
   return {
-    openRace:()=>open('race'),closeRace:close,
+    openRace:()=>open('race'),closeRace,
+    startFromTitle(){if(!title.hidden){closeRace();skipTitle();}},
     updateReady(apply){applyUpdate=apply;updateNotice.hidden=false;},
     skipTitle,victory,reward,toast,notifyGuide,
     recordResult:share.record,

@@ -331,7 +331,7 @@ export function createRace(scene,player,data,actions){
     get(run?'race-pause':'race-open').focus({preventScroll:true});
   }
   function restart(){if(run) start(run.course.id);}
-  get('race-open').onclick=menu;
+  get('race-open').onclick=get('title-race').onclick=menu;
   get('race-restart').onclick=restart;
   get('race-leave').onclick=leave;
   get('race-pause').onclick=pause;
