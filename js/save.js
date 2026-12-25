@@ -1,7 +1,7 @@
 import { cleanWeekly } from './weekly.js';
 import { cleanCrew } from './crew.js';
 import { cleanCodex } from './codex.js';
-import { SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, TEXT_SCALES, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
+import { RACE, SAVE, AUDIO, PLAYER, TUTORIAL, QUESTS, EVENT_KEYS, SETTINGS, TEXT_SCALES, ACHIEVEMENTS, DAILY, LEGACY_SHIPS, FLEET, FLEET_ORDERS, PAINT, fleetTypes, escortSlots, FLEET_TACTICS } from './config.js';
 import { decodeExploration,encodeExploration } from './exploration.js';
 import { curveCost,playerStats,shipRank,STAT_BANDS,levelList,makeShipInstance } from './progression.js';
 
@@ -51,19 +51,27 @@ function migrateEquipment(id,source){
 
 import { cleanNick } from './raceOnline.js';
 import { courses } from './raceCourses.js';
+import { weekFrom,weekId,weeklyCourse } from './raceWeekly.js';
 
 function cleanRace(raw){
-  const race={best:{},medals:{},nick:''};
+  const race={best:{},medals:{},nick:'',week:null,prior:null,paid:null};
   const nick=typeof raw?.nick==='string'?raw.nick.trim():'';
   if(cleanNick(nick)===nick) race.nick=nick;
-  for(const {id,gates} of courses){
-    const record=raw?.best?.[id],m=raw?.medals?.[id];
-    if(Number.isInteger(m)&&m>=0&&m<=3) race.medals[id]=m;
-    if(!record||!Number.isSafeInteger(record.ms)||record.ms<=0) continue;
+  const week=value=>Number.isSafeInteger(value)&&weekFrom(weekId(value))!==null?value:null;
+  function best(record,gates){
+    if(!record||!Number.isSafeInteger(record.ms)||record.ms<=0) return null;
     const {ms,splits}=record;
-    if(Array.isArray(splits)&&splits.length===gates.length&&splits.at(-1)===ms&&
-      Array.from(splits).every((v,i)=>Number.isSafeInteger(v)&&v>(splits[i-1]??0)))
-      race.best[id]={ms,splits:[...splits]};
+    return Array.isArray(splits)&&splits.length===gates.length&&splits.at(-1)===ms&&
+      Array.from(splits).every((v,i)=>Number.isSafeInteger(v)&&v>(splits[i-1]??0))?{ms,splits:[...splits]}:null;
+  }
+  // Weekly race: this week's record, the week still waiting for its prize, and the last week that paid gold.
+  const id=week(raw?.week?.id),record=id===null?null:best(raw.week,weeklyCourse(id).gates);
+  if(record) race.week={id,...record};
+  race.prior=week(raw?.prior);race.paid=week(raw?.paid);
+  for(const {id,gates} of courses){
+    const record=best(raw?.best?.[id],gates),m=raw?.medals?.[id];
+    if(Number.isInteger(m)&&m>=0&&m<=3) race.medals[id]=m;
+    if(record) race.best[id]=record;
   }
   return race;
 }
@@ -160,7 +168,7 @@ export function cleanSave(raw={}) {
       }).slice(0,DAILY.count):[]
     },
     settings:{
-      ...raw.settings,raceGhost:raw.settings?.raceGhost!==false,
+      ...raw.settings,raceGhost:raw.settings?.raceGhost===false?'off':Object.hasOwn(RACE.ghosts,raw.settings?.raceGhost)?raw.settings.raceGhost:'own',
       textScale:TEXT_SCALES.includes(raw.settings?.textScale)?raw.settings.textScale:SETTINGS.textScale,
       colorBlind:typeof raw.settings?.colorBlind==='boolean'?raw.settings.colorBlind:SETTINGS.colorBlind,
       controlMode:raw.settings?.controlMode==='joystick'?'joystick':SETTINGS.controlMode,

@@ -21,13 +21,19 @@ function check(ok, code = 'unavailable') {
   if (!ok) throw failure(code);
 }
 
+function minimum(course) {
+  if (typeof course !== 'string') return 0;
+  if (/^week-[1-9]\d{3}$/.test(course)) return limits.week;
+  return Object.hasOwn(limits.min, course) ? limits.min[course] : 0;
+}
+
 function validTime(course, ms) {
-  return Number.isInteger(ms) && ms >= limits.min[course] && ms <= limits.max;
+  return Number.isInteger(ms) && ms >= minimum(course) && ms <= limits.max;
 }
 
 function path(course) {
   check(onlineReady());
-  check(typeof course === 'string' && Object.hasOwn(limits.min, course), 'denied');
+  check(minimum(course) > 0, 'denied');
   return 'projects/' + config.projectId + '/databases/(default)/documents/races/' + course;
 }
 
@@ -146,7 +152,41 @@ export async function submitTime(course, ms, nick) {
     check(Array.isArray(result.writeResults) && result.writeResults.length === 1
       && token(result.writeResults[0]?.updateTime));
   }
-  return { rank: await rank(parent, auth, best), improved };
+  return { rank: await rank(parent, auth, best), improved, ms: best };
+}
+
+// The player's own place on a board, or null without a score.
+export async function ownPlace(course) {
+  const parent = path(course);
+  const auth = await login(false);
+  const entry = auth && await own(parent, course, auth);
+  return entry ? { ms: entry.ms, rank: await rank(parent, auth, entry.ms) } : null;
+}
+
+// The rules accept a route only next to the player's own score with the same time.
+export async function submitTrack(course, ms, track) {
+  const parent = path(course);
+  check(validTime(course, ms) && typeof track === 'string' && /^[\w-]+$/.test(track)
+    && track.length <= limits.track, 'denied');
+  const auth = await login(true);
+  const result = await request(db + parent.split('/races/')[0] + ':commit', {
+    writes: [{
+      update: { name: parent + '/ghosts/' + auth.uid, fields: {
+        ms: { integerValue: String(ms) }, track: { stringValue: track },
+      } },
+      updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+    }],
+  }, auth);
+  check(Array.isArray(result.writeResults) && result.writeResults.length === 1);
+}
+
+export async function loadTrack(course, uid, ms) {
+  const parent = path(course);
+  check(validUid(uid), 'denied');
+  const doc = await request(db + parent + '/ghosts/' + uid, undefined, null, 'own');
+  const track = doc?.fields?.track?.stringValue;
+  if (doc?.fields?.ms?.integerValue !== String(ms) || typeof track !== 'string' || track.length > limits.track) return null;
+  return track;
 }
 
 export async function loadBoard(course) {

@@ -1,5 +1,5 @@
 import { RACE as R, SHARE_CARD } from './config.js';
-import { courses } from './raceCourses.js';
+import { findCourse,weekFrom } from './raceWeekly.js';
 
 export const clock=ms=>ms==null?'尚無紀錄':Math.floor(ms/60000)+':'+((ms%60000)/1000).toFixed(3).padStart(6,'0');
 
@@ -8,7 +8,9 @@ export const challengeLink=(id,ms)=>'https://'+SHARE_CARD.address+'/?race='+id+'
 export function readChallenge(search){
   const query=new URLSearchParams(search),id=query.get('race'),t=query.get('t')??'';
   const ms=/^\d{5,7}$/.test(t)?Number(t):0;
-  if(!courses.some(c=>c.id===id)||ms<R.minTime||ms>R.maxTime) return null;
+  if(ms<R.minTime||ms>R.maxTime) return null;
+  // A link to a finished weekly race still opens the menu, with a word about it.
+  if(!findCourse(id)) return weekFrom(id)?{expired:true}:null;
   return {id,ms};
 }
 // The query without the challenge, so a reload does not open it again.

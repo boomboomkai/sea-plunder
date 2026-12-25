@@ -455,10 +455,24 @@ export const RACE={
   // Sky, fog, light colour, sun power, ambient, water tint, lantern glow, own sea colours (deep, mid, shallow). Every race uses its own fixed light.
   looks:{
     day:[VIEW.sky,VIEW.sky,0xffe4b9,1,1,0xffffff,0],
+    storm:[0x8fa8b5,0x8fa8b5,0xdfe8ee,.72,.9,0xb4c4cc,.35],
     night:[0x2f4a72,0x34507a,0xb4ccff,.42,.74,0x7c98d0,1,[0x0d5f8f,0x1c86b4,0x3fb0c4]],
     ice:[0xd5eef7,0xd5eef7,0xeaf4ff,1,1.05,0xffffff,0,[0x3f93b5,0x86c6da,0xc4ecf2]],
     lagoon:[0xa8f0ea,0xa8f0ea,0xfff0c8,1.05,1.02,0xffffff,0,[0x0a9aa8,0x2ccabf,0x9ff5dc]]
   },
+  // Weekly race: one new course every Monday (Taiwan). Changing anything here changes the running week for everybody.
+  weekly:{
+    width:11,step:70,gates:12,bend:[20,36],reach:76,turn:.62,radius:[86,21],attempts:60,
+    gold:800,prizes:[[1,10],[3,6],[10,3]],grace:3600000,
+    themes:[
+      {name:'晴空競速',armed:true,danger:'礁岩、漂流桶、水雷、洋流'},
+      {name:'月夜競速',look:'night',landmark:'lighthouse',armed:true,currentEvery:3,danger:'礁岩、漂流桶、水雷、洋流'},
+      {name:'碎冰競速',look:'ice',landmark:'iceberg',grip:.42,danger:'漂移浮冰、礁岩、打滑海面'},
+      {name:'環礁競速',look:'lagoon',laps:2,island:66,danger:'中央環礁、礁岩、漂流桶、水雷'},
+      {name:'風暴競速',look:'storm',armed:true,storm:true,danger:'水雷、洋流、漩渦、移動旗門'},
+    ],
+  },
+  track:{every:2,rows:1500,reach:2600,scale:50},ghosts:{off:'關閉',own:'自己',top:'第一名'},ghostRank:10,ghostTries:3,ghostCache:300000,
   turnView:1.4,landmark:22,beam:36,flakes:46,
   ship:{tier:0,length:SHIP.tiers[0][0],width:SHIP.tiers[0][1],speed:11,turn:2,hp:100,guns:1},
   start:{x:2000,z:0}, view:{height:38,ahead:8}, chevrons:7, chevronSpeed:.9, countdown:3, warning:60, rescue:3, delta:2, sample:100, maxSamples:18000,
@@ -472,13 +486,13 @@ export const RACE={
       path:[0,-42,-12,40,66,22,-26,-60,-8,24,-22,26],times:[111300,96200,86400]},
     {id:'storm-1',online:true,armed:true,storm:true,danger:'礁岩、漂流桶、水雷、洋流、漩渦、移動旗門',name:'風暴外海',level:'高級',width:10,scale:2,step:65,
       path:[0,52,12,-48,-16,44,6,-52,-8,46,80,22,-28,12,74,26],times:[152800,132000,118600]},
-    {id:'moonlit-1',name:'月夜燈塔',level:'中級',online:false,width:11,scale:1.5,step:70,
+    {id:'moonlit-1',name:'月夜燈塔',level:'中級',online:true,width:11,scale:1.5,step:70,
       look:'night',landmark:'lighthouse',armed:true,currentEvery:3,danger:'礁岩、漂流桶、水雷、洋流',
       path:[0,34,65,57,8,48,0,-46,-68,-18,-57],times:[100000,86400,77600]},
-    {id:'icefloe-1',name:'碎冰海峽',level:'高級',online:false,width:11,scale:2,step:76,
+    {id:'icefloe-1',name:'碎冰海峽',level:'高級',online:true,width:11,scale:2,step:76,
       look:'ice',landmark:'iceberg',grip:.42,danger:'漂移浮冰、礁岩、打滑海面',
       path:[0,-32,-58,-24,19,51,35,-10,-47,-30,13,48,14],times:[125900,108800,97700]},
-    {id:'atoll-1',name:'環礁繞圈賽',level:'高級',online:false,width:11,scale:2,
+    {id:'atoll-1',name:'環礁繞圈賽',level:'高級',online:true,width:11,scale:2,
       look:'lagoon',laps:2,radii:[92,104,90,106,92,100,86,96],island:66,danger:'中央環礁、礁岩、漂流桶、水雷',times:[142600,123200,110600]}
   ]
 };

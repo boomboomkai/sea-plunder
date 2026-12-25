@@ -19,7 +19,7 @@ function loop(c){
   });
   return {...c,lap,gates:Array(c.laps).fill(lap).flat(),hazards};
 }
-export const courses=R.courses.map(c=>{
+export function buildCourse(c){
   if(c.laps) return loop(c);
   const hazards=[],gates=c.path.map((offset,i)=>{
     const x=R.start.x+offset,z=R.start.z-c.step*(i+1);
@@ -50,7 +50,21 @@ export const courses=R.courses.map(c=>{
     return {x,z,width:c.width,slide:c.storm&&i%3===1?R.slide:0,phase:i};
   });
   return {...c,gates,hazards};
-});
+}
+export const courses=R.courses.map(buildCourse);
+// Every solid hazard leaves room beside the straight line between gates and stands clear of the gates.
+export function fair(c){
+  let from=R.start;
+  return c.gates.every(g=>{
+    const ok=c.hazards.every(h=>{
+      if(h.type==='current'||h.type==='pool') return true;
+      const drift=h.type==='barrel'?R.drift:h.type==='floe'?R.floeDrift:0;
+      return distance(h,from,g)-h.r-drift>=1.1*R.ship.width&&Math.hypot(h.x-g.x,h.z-g.z)>h.r+g.width/2+g.slide+R.floeDrift;
+    });
+    from=g;
+    return ok;
+  });
+}
 // Points for drawing a course as a chart, sailing from left to right, scaled to a w by h box.
 export function outline(c,w,h){
   const raw=c.lap?[c.lap.at(-1),...c.lap].map(p=>[p.x,p.z]):[R.start,...c.gates].map(p=>[-p.z,p.x]);

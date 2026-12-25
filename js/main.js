@@ -44,7 +44,7 @@ import { enableLandscapeFullscreen, measureViewport, surface, viewport } from '.
 
 const get=id=>document.getElementById(id);
 const canvas=get('sea'),overlay=get('labels');
-const errorLog=createErrorLog(canvas,'v31',()=>started&&ui.mode!=='title'&&{
+const errorLog=createErrorLog(canvas,'v32',()=>started&&ui.mode!=='title'&&{
   zone:get('location').textContent,quality:lowQuality?'低':'高',fps,
   event:endless.active?(player.challenge?.name??'無盡海域'):events.site()?.name??'無'
 });

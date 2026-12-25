@@ -1,13 +1,17 @@
 import { RACE as R, SKILLS } from './config.js';
-import { courses,across,outline,gateAt,crossing,hazardAt,field,distance,award } from './raceCourses.js';
+import { across,courses,outline,gateAt,crossing,hazardAt,field,distance,award } from './raceCourses.js';
 import { Ship,resolveCollisions } from './ship.js';
 import { createRaceVisual } from './raceVisual.js';
 import { clock,challengeLink,versus } from './raceShare.js';
-import { cleanNick,onlineReady,submitTime,loadBoard } from './raceOnline.js';
+import { findCourse,weekId,weekFrom,weekOf,weekEnd,weeklyCourse } from './raceWeekly.js';
+import { encodeTrack,decodeTrack } from './raceTrack.js';
+import { cleanNick,onlineReady,submitTime,submitTrack,loadTrack,loadBoard,ownPlace } from './raceOnline.js';
 
 const get=id=>document.getElementById(id);
 const medals=['未獲獎牌','銅牌','銀牌','金牌'];
-const ghostKey=id=>'seaPlunder.ghost.'+id;
+// The weekly race keeps one slot that the next week reuses.
+const slot=id=>weekFrom(id)===null?id:'week';
+const ghostKey=id=>'seaPlunder.ghost.'+slot(id);
 const turn=SKILLS.list.turn;
 function readGhost(id,best){
   try{
@@ -46,11 +50,35 @@ export function obstacles(run,p,dt,burst){
 }
 
 export function createRace(scene,player,data,actions){
-  let run,p,visual,page,target=null,serial=0;
+  let run,p,visual,page,target=null,expired=false,serial=0;
   const hud=get('race-hud'),panel=get('race-content'),button=get('race-turn');
-  const best=id=>data.race.best[id];
+  const best=id=>weekFrom(id)===null?data.race.best[id]:data.race.week?.id===weekFrom(id)?data.race.week:undefined;
+  function keep(c,ms,splits){
+    if(c.weekly) data.race.week={id:c.week,ms,splits};
+    else data.race.best[c.id]={ms,splits};
+  }
+  // A new week: remember the finished one until its prize is settled.
+  function turnWeek(){
+    const {week}=data.race;
+    if(week&&week.id<weekOf()){data.race.prior=week.id;data.race.week=null;actions.save();}
+  }
+  function finishWeek(c){
+    const first=(data.race.paid??0)<c.week,gold=first?R.weekly.gold:0;
+    if(first){data.race.paid=c.week;data.gold+=gold;}
+    return {medal:0,gold,gems:0};
+  }
+  async function settle(){
+    const week=data.race.prior;
+    if(week===null||actions.ranked===false||!onlineReady()||Date.now()<weekEnd(week)+R.weekly.grace) return null;
+    const place=await ownPlace(weekId(week));
+    if(data.race.prior!==week) return null;
+    const gems=place?R.weekly.prizes.find(([rank])=>place.rank<=rank)?.[1]??0:0;
+    data.race.prior=null;data.gems+=gems;actions.save();
+    return place&&{rank:place.rank,gems};
+  }
   function start(id){
-    const course=courses.find(c=>c.id===id);
+    turnWeek();
+    const course=findCourse(id);
     if(!course||!actions.allowed()) return false;
     if(!p){
       actions.enter();
@@ -62,13 +90,12 @@ export function createRace(scene,player,data,actions){
     p.reset(R.start.x,R.start.z,Math.PI);
     run={course,phase:'countdown',wait:R.countdown,gate:0,t:0,ms:0,hits:0,splits:[],
       contacts:new Map(),frames:[],outside:0,ready:0,boost:0,deltaUntil:0};
-    const ghost=data.settings.raceGhost?readGhost(id,best(id)):[];
-    visual=createRaceVisual(scene,run,p,ghost,actions.motion?.());
+    visual=createRaceVisual(scene,run,p,actions.motion?.());
+    haunt(run,visual);
     const look=R.looks[course.look??'day'];
     p.model.userData.lantern?.(look[6]);
     actions.sea?.(course.hazards.find(h=>h.type==='atoll'),look[7]);
-    get('race-target').hidden=target?.id!==id;
-    if(target) get('race-target').textContent='目標 '+clock(target.ms);
+    note(target?.id===id?'目標 '+clock(target.ms):'');
     document.body.classList.add('racing');
     hud.hidden=false;
     page=null;serial++;
@@ -76,6 +103,38 @@ export function createRace(scene,player,data,actions){
     actions.close();
     actions.focus(p);
     return true;
+  }
+  function note(text){
+    get('race-target').hidden=!text;
+    get('race-target').textContent=text;
+  }
+  // Chosen ghost: own best, or the fastest player on the board who left a route.
+  const rivals=new Map();
+  async function fastest(id){
+    const known=rivals.get(id);
+    if(known&&Date.now()-known.time<R.ghostCache) return known;
+    const {top}=await loadBoard(id);
+    for(const [i,{uid,nick,ms}] of top.slice(0,R.ghostTries).entries()){
+      const frames=decodeTrack(await loadTrack(id,uid,ms),ms);
+      if(!frames) continue;
+      const rival={frames,nick,ms,rank:i+1,time:Date.now()};
+      rivals.set(id,rival);
+      return rival;
+    }
+    return null;
+  }
+  function haunt(r,view){
+    const mode=data.settings.raceGhost,{id,online}=r.course;
+    if(mode==='off') return;
+    const own=()=>view.setGhost(readGhost(id,best(id)),R.sample,false);
+    if(mode==='own'||!online||!onlineReady()) return own();
+    const goal=target?.id===id?'目標 '+clock(target.ms)+'・':'';
+    fastest(id).then(rival=>{
+      if(run!==r) return;
+      if(!rival){own();note(goal+'還沒有第一名的航跡');return;}
+      view.setGhost(rival.frames,R.sample*R.track.every,true);
+      note(goal+'第 '+rival.rank+' 名 '+rival.nick+' '+clock(rival.ms));
+    }).catch(()=>{if(run===r){own();note(goal+'讀不到第一名，改用自己的幽靈船');}});
   }
   function leave(){
     if(!run) return;
@@ -128,11 +187,11 @@ export function createRace(scene,player,data,actions){
       visual.burst(p,false);actions.sound('quest');
       if(finish){
         r.phase='finished';
-        r.reward=award(data,c,ms);
+        r.reward=c.weekly?finishWeek(c):award(data,c,ms);
         r.record=!old||ms<old.ms;
         // Debug tools can slow time or steer, so those runs never become records or reach the board.
         if(r.record&&actions.ranked!==false){
-          data.race.best[c.id]={ms,splits:r.splits};
+          keep(c,ms,r.splits);
           actions.save();
           if(r.frames.length<R.maxSamples) try{localStorage.setItem(ghostKey(c.id),JSON.stringify({ms,frames:r.frames}));}catch{}
         }else actions.save();
@@ -214,12 +273,15 @@ export function createRace(scene,player,data,actions){
     box(parent,'race-chart '+(c.look??'day')).innerHTML=`<svg viewBox="0 0 120 50" aria-hidden="true">${island}<path d="M${line}" fill="none" stroke="#0b566f" stroke-width="3.4" stroke-linejoin="round" opacity=".45"/><path d="M${line}" fill="none" stroke="#fff3cf" stroke-width="1.3" stroke-dasharray="2.6 2" stroke-linejoin="round"/>${marks}<circle cx="${points[0][0].toFixed(1)}" cy="${points[0][1].toFixed(1)}" r="2.6" fill="#5fd38a" stroke="#fff" stroke-width=".9"/><path d="M${x.toFixed(1)} ${y.toFixed(1)}v-10h7l-2 2.5 2 2.5h-7" fill="#f2c14e" stroke="#4a2c17" stroke-width=".9" stroke-linejoin="round"/></svg>`;
   }
   function menu(){
+    turnWeek();
     show('courses','賽道模式');
-    if(target){
+    if(expired) add(box(panel,'race-invite'),'strong','這場每週賽已經結束，來挑戰本週的新賽道吧！');
+    if(target&&findCourse(target.id)){
       const card=box(panel,'race-invite');
-      add(card,'strong','朋友邀你挑戰：'+courses.find(c=>c.id===target.id).name+' '+clock(target.ms));
+      add(card,'strong','朋友邀你挑戰：'+findCourse(target.id).name+' '+clock(target.ms));
       add(card,'button','接受挑戰',()=>start(target.id));
     }
+    weekCard();
     const list=box(panel,'race-cards');
     for(const c of courses){
       const row=box(list,'race-card','article'),medal=data.race.medals[c.id]??0;
@@ -238,21 +300,53 @@ export function createRace(scene,player,data,actions){
       add(buttons,'button','開始',()=>start(c.id));
       add(buttons,'button','排行榜',()=>board(c));
     }
-    const label=add(panel,'label',' 顯示幽靈船（重播自己的最佳紀錄）');
-    label.className='race-ghost';
-    const check=document.createElement('input');
-    label.prepend(check);
-    check.type='checkbox';check.checked=data.settings.raceGhost;
-    check.onchange=()=>{data.settings.raceGhost=check.checked;actions.save();};
+    ghostChoice();
+  }
+  function ghostChoice(){
+    const row=box(panel,'race-ghost');
+    row.setAttribute('role','group');row.setAttribute('aria-label','幽靈船');
+    add(row,'b','幽靈船');
+    const tabs=box(row,'race-tabs'),buttons=Object.entries(R.ghosts).map(([key,text])=>[key,add(tabs,'button',text,()=>{
+      data.settings.raceGhost=key;actions.save();mark();
+    })]);
+    const mark=()=>{for(const [key,button] of buttons) button.setAttribute('aria-pressed',String(key===data.settings.raceGhost));};
+    mark();
+    add(row,'small','和自己的最佳紀錄，或排行榜第一名的航跡一起跑');
+  }
+  // This week's course stands above the permanent ones.
+  function weekCard(){
+    const c=weeklyCourse(),left=weekEnd(c.week)-Date.now(),days=Math.floor(left/86400000);
+    const card=box(panel,'race-week','article'),art=box(card,'race-week-art'),info=box(card,'race-week-info');
+    chart(art,c);
+    add(info,'small','每週賽・'+(days?'剩 '+days+' 天 ':'剩 ')+Math.max(1,Math.floor(left/3600000)%24)+' 小時').className='race-week-tag';
+    add(info,'h3',c.name);
+    add(info,'small',c.danger);
+    add(info,'strong','本週最佳 '+clock(best(c.id)?.ms));
+    const paid=(data.race.paid??0)>=c.week;
+    add(info,'small',(paid?'✓ 已領完賽獎勵':'首次完賽 '+R.weekly.gold+' 金幣')+'・結算前十名得 '+R.weekly.prizes.at(-1)[1]+'～'+R.weekly.prizes[0][1]+' 寶石');
+    const buttons=box(card,'race-buttons');
+    add(buttons,'button','開始',()=>start(c.id));
+    add(buttons,'button','排行榜',()=>board(c));
+    const token=serial;
+    settle().then(prize=>{
+      if(!prize||token!==serial) return;
+      const line=box(panel,'race-invite');
+      panel.prepend(line);
+      add(line,'strong','上週每週賽第 '+prize.rank+' 名'+(prize.gems?'，獲得 '+prize.gems+' 寶石！':'，差一點就進前十名！'));
+    }).catch(()=>{});
   }
   // A missing receipt means the local best still needs uploading, including after reload.
   const uploads=new Map();
   function upload(id){
-    const nick=data.race.nick,ms=best(id)?.ms,key='seaPlunder.sent.'+id,receipt=JSON.stringify([ms,nick]);
-    if(!courses.find(c=>c.id===id)?.online||actions.ranked===false||!ms||!nick||!onlineReady()) return Promise.resolve();
+    const nick=data.race.nick,ms=best(id)?.ms,key='seaPlunder.sent2.'+slot(id),receipt=JSON.stringify([id,ms,nick]);
+    // A weekly run that ends just after midnight still belongs to its own week; the rules have the last word.
+    if((weekFrom(id)===null&&!findCourse(id)?.online)||actions.ranked===false||!ms||!nick||!onlineReady()) return Promise.resolve();
     try{if(localStorage.getItem(key)===receipt) return Promise.resolve();}catch{}
     if(uploads.has(id)) return uploads.get(id).then(()=>upload(id));
-    const task=submitTime(id,ms,nick).then(value=>{
+    const task=submitTime(id,ms,nick).then(async value=>{
+      // The leaders' routes become ghosts for everybody. Without one the time still counts.
+      const track=value.ms===ms&&value.rank<=R.ghostRank&&encodeTrack(readGhost(id,best(id)));
+      if(track&&best(id)?.ms===ms) try{await submitTrack(id,ms,track);rivals.delete(id);}catch{return value;}
       try{localStorage.setItem(key,receipt);}catch{}
       return value;
     }).finally(()=>uploads.delete(id));
@@ -289,7 +383,7 @@ export function createRace(scene,player,data,actions){
     status.role='status';status.className='race-status';
     const retry=()=>add(panel,'button','重試',()=>resultOnly?result():board(c));
     let pending=!!best(id)&&!data.race.nick;
-    for(const other of courses) if(other!==c) upload(other.id).catch(()=>{});
+    for(const other of [weeklyCourse(),...courses]) if(other.id!==c.id) upload(other.id).catch(()=>{});
     try{await upload(id);}catch{pending=true;}
     if(token!==serial) return;
     const note=pending?'個人最佳 '+clock(best(id)?.ms)+' 待上傳 ・ ':'';
@@ -316,21 +410,23 @@ export function createRace(scene,player,data,actions){
   function board(c){
     show('board','排行榜');
     const tabs=box(panel,'race-tabs');
-    for(const item of courses) add(tabs,'button',item.name,()=>board(item)).setAttribute('aria-pressed',String(item===c));
+    tabs.classList.add('race-boards');
+    for(const item of [weeklyCourse(),...courses]) add(tabs,'button',item.weekly?'本週賽':item.name,()=>board(item)).setAttribute('aria-pressed',String(item.id===c.id));
     standings(c,false);
   }
   function result(){
     const {course:c,reward,ms,hits}=run;
     show('result',c.name+' ・ 完賽');
     const sheet=box(panel,'race-result'),left=box(sheet,'race-score'),right=box(sheet,'race-next');
-    medalIcon(left,reward.medal);
+    if(!c.weekly) medalIcon(left,reward.medal);
     add(left,'strong',clock(ms));
     add(left,'span',run.record?'新紀錄！':'個人最佳 '+clock(best(c.id)?.ms)).className=run.record?'race-record':'';
     const goal=c.times[reward.medal];
-    add(left,'small',goal?'離'+medals[reward.medal+1]+'還差 '+((ms-goal)/1000).toFixed(2)+' 秒':'已拿下最高的金牌！');
+    if(c.weekly) add(left,'small',data.race.nick?'每週一凌晨結算，前十名得寶石':'設定暱稱就能登上本週排行榜');
+    else add(left,'small',goal?'離'+medals[reward.medal+1]+'還差 '+((ms-goal)/1000).toFixed(2)+' 秒':'已拿下最高的金牌！');
     if(target?.id===c.id) add(left,'b',versus(ms,target.ms));
-    if(reward.gold) add(left,'small','獲得 '+reward.gold.toLocaleString('zh-TW')+' 金幣、'+reward.gems+' 寶石');
-    add(right,'button','再跑一次',()=>start(c.id));
+    if(reward.gold) add(left,'small','獲得 '+reward.gold.toLocaleString('zh-TW')+' 金幣'+(reward.gems?'、'+reward.gems+' 寶石':''));
+    add(right,'button','再跑一次',restart);
     add(right,'button','分享成績',()=>share(c,ms,reward.medal,hits));
     add(right,'button','排行榜',()=>board(c));
     add(right,'button','返回港灣',leave);
@@ -342,7 +438,11 @@ export function createRace(scene,player,data,actions){
       message:'我在怒海掠奪者「'+c.name+'」跑出 '+clock(ms)+'，來挑戰我！'},result);
   }
   // A challenge from a link stays for this visit only.
-  function invite(challenge){target=challenge;menu();}
+  function invite(challenge){
+    if(challenge.expired) expired=true;else target=challenge;
+    menu();
+    expired=false;
+  }
   // Unit direction the camera looks ahead in: north on open courses, towards the next gate on a loop.
   function lead(v){
     const next=run.course.lap&&run.course.gates[run.gate];
@@ -363,7 +463,8 @@ export function createRace(scene,player,data,actions){
     page=null;serial++;actions.close();
     get(run?'race-pause':'drawer-tab').focus({preventScroll:true});
   }
-  function restart(){if(run) start(run.course.id);}
+  // The weekly course may have ended meanwhile.
+  function restart(){if(run&&!start(run.course.id)){leave();menu();}}
   get('title-race').onclick=menu;
   get('race-open').onclick=()=>actions.available()?menu():actions.locked();
   get('race-restart').onclick=restart;

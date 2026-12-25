@@ -81,7 +81,7 @@ function frame(canvas,logo,title,body,heading){
   text(C.address,803,540,27,620);
   return {ctx,rect,text};
 }
-const seas={day:['#5fc8d3','#137f9e'],night:['#2d477c','#101d3f'],ice:['#d9f1fa','#6fb2d2'],lagoon:['#8ff0e2','#1fa9b0']};
+const seas={storm:['#8fb0ba','#2f5b70'],day:['#5fc8d3','#137f9e'],night:['#2d477c','#101d3f'],ice:['#d9f1fa','#6fb2d2'],lagoon:['#8ff0e2','#1fa9b0']};
 function paintRace(canvas,result,logo,title,body){
   const {ctx,rect,text}=frame(canvas,logo,title,body,result.name+'・完賽');
   const x=112,y=300,w=490,h=190,sea=ctx.createLinearGradient(0,y,0,y+h);

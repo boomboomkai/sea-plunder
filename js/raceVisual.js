@@ -11,13 +11,19 @@ function fading(geometry,bright){
   return geometry.setAttribute('color',new THREE.BufferAttribute(color,3));
 }
 
-export function createRaceVisual(scene,run,p,frames,motion=false){
+export function createRaceVisual(scene,run,p,motion=false){
   const night=run.course.look==='night';
   const batches=[],dummy=new THREE.Object3D(),color=new THREE.Color(),screen=new THREE.Vector3();
   const arrow=document.getElementById('race-arrow');
-  const ghost=frames.length?new Ship(scene,{...R.start,tier:R.ship.tier,stats:R.ship,
-    style:{...p.style,ghost:{color:0x67f9ff,glow:.55,opacity:.32}}}):null;
-  if(ghost) ghost.sail=0;
+  let ghost,frames,every;
+  // Own route in blue, somebody else's in gold; it may arrive during the countdown.
+  function setGhost(rows,step,rival){
+    ghost?.dispose();
+    frames=rows;every=step;
+    ghost=rows.length?new Ship(scene,{...R.start,tier:R.ship.tier,stats:R.ship,
+      style:{...p.style,ghost:rival?{color:0xffc53d,glow:.6,opacity:.4}:{color:0x67f9ff,glow:.55,opacity:.32}}}):null;
+    if(ghost) ghost.sail=0;
+  }
   const wake=createWake(scene,p);
   function batch(geometry,n,lit=true,opacity=1,glow=false){
     const Material=lit?THREE.MeshLambertMaterial:THREE.MeshBasicMaterial;
@@ -188,7 +194,7 @@ export function createRaceVisual(scene,run,p,frames,motion=false){
       mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
     }
     if(ghost){
-      const n=t*1000/R.sample,i=Math.floor(n),a=frames[i],b=frames[i+1]??a;
+      const n=t*1000/every,i=Math.floor(n),a=frames[i],b=frames[i+1]??a;
       if(a) ['x','z','heading'].forEach((key,j)=>ghost[key]=a[j]+(b[j]-a[j])*(n-i));
       ghost.render(t,0,!!a);
     }
@@ -206,7 +212,7 @@ export function createRaceVisual(scene,run,p,frames,motion=false){
     arrow.style.top=(innerHeight/2+Math.min(dy*k,Math.abs(dx*k)>w*.45?0:h))+'px';
     arrow.style.transform='translate(-50%,-50%) rotate('+Math.atan2(dy,dx)+'rad)';
   }
-  return {update,burst,dispose(){
+  return {update,burst,setGhost,dispose(){
     ghost?.dispose();wake.dispose();
     for(const mesh of batches){mesh.removeFromParent();mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();}
   }};
